@@ -53,6 +53,10 @@ The design implications of the analytical goals and tasks outlined in the previo
 
 The supporting visualizations could be juxtaposed with the main visualization, allowing users to maintain multiple views of the data simultaneously and preserve the context of their exploration. This would facilitate comparisons between different selections without requiring users to repeatedly switch between visualizations or lose track of previously explored patterns.
 
+## Selected DR method and distance metric
+
+
+
 # Disclosures
 
 - AI has been used to improve grammar and semantics in this text.
