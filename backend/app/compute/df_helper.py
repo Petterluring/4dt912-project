@@ -8,7 +8,7 @@ import pandas as pd
 from app.errors import ColumnNotFoundError, IndexOutOfRangeError
 
 
-def fetch_rows(df: pd.DataFrame, columns: list[str], indices: list[int]) -> pd.DataFrame:
+def fetch_rows(df: pd.DataFrame, columns: list[str] = list(), indices: list[int] = list()) -> pd.DataFrame:
     """Fetch rows from the DataFrame based on specified columns and indices.
 
     Args:
