@@ -4,9 +4,11 @@ from logging import getLogger
 from typing import AsyncGenerator
 
 from fastapi import FastAPI
+from pydantic_core import ValidationError
 
-from app.app_dependencies import csv_file_path, attribute_types_path
-from app.paths.loading import load_csv_file
+from app.app_dependencies import attribute_types_path, csv_file_path
+from app.paths.loading import load_csv_file, load_yaml_file
+from app.pydanticmodels import AttributeTypesModel
 from app.router import health, hello
 
 logger = getLogger("uvicorn.error")
@@ -28,7 +30,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.error(e)
         raise SystemExit(1)
 
-    
+    try:
+        attribute_types = load_yaml_file(attribute_types_path)
+        app.state.attribute_types = AttributeTypesModel.model_validate(attribute_types)
+        logger.info(f"Attribute types loaded and validated successfully: {attribute_types_path}")
+    except FileNotFoundError as e:
+        logger.error(e)
+        raise SystemExit(1)
+    except ValueError as e:
+        logger.error(e)
+        raise SystemExit(1)
+    except ValidationError as e:
+        logger.error(e)
+        raise SystemExit(1)
+
 
     yield
     # Perform any shutdown actions here
