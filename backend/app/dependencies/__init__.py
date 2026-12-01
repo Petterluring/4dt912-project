@@ -1,5 +1,5 @@
 """Package for FastAPI dependencies."""
 
-from .data_deps import DatasetDependency
+from .deps import AttributesByTypeDependency, DatasetDependency
 
-__all__ = ["DatasetDependency"]
+__all__ = ["DatasetDependency", "AttributesByTypeDependency"]
