@@ -14,4 +14,8 @@ dependencies = [
     "numpy>=2.5.4",
     "seaborn>=0.13.2",
     "PyYAML>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "umap-learn>=0.6.0",
+    "gower>=0.1.2"
+   
 ]
