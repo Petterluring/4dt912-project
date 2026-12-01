@@ -18,7 +18,7 @@ Furthermore, users may be interested in investigating the extent to which differ
 
 ### Concerns
 
-Some concerns include the semantics of certain attributes, including inflation and umemployment rate, and GDP. While these attributes are generally well-defined and widely understood concepts, their meaning in the context of attributes describing individual students is ambiguous. For instance, it is unclear what it means for a student to have an inflation rate of 2.8%. Consequently, any analyses involving dimensionality reduction methods that include these attributes should be interpreted with caution, as their relevance and meaning in the context of individual students are questionable. Excluding these attributes from such analyses should therefore be considered.
+Some concerns include the semantics of certain attributes, including inflation and umemployment rate, and GDP. While these attributes are generally well-defined and widely understood concepts, their meaning in the context of attributes describing individual students is ambiguous. For instance, it is unclear what it means for a student to have an inflation rate of 2.8%. Consequently, any analyses involving Dimensionality Reduction (DR) methods that include these attributes should be interpreted with caution, as their relevance and meaning in the context of individual students are questionable. Excluding these attributes from such analyses should therefore be considered.
 
 
 ### Dataset characteristics
@@ -29,11 +29,11 @@ These findings suggest that removing one of the semesters for certain curricular
 
 ### Justification of suitability
 
-The dataset is well-suited for dimensionality reduction and projection for several reasons. Most notably, it contains numerous (>10) numerical dimensions, including admission grades and various attributes describing curricular units, making it difficult to represent the data meaningfully in three dimensions or fewer.
+The dataset is well-suited for DR and projection for several reasons. Most notably, it contains numerous (>10) numerical dimensions, including admission grades and various attributes describing curricular units, making it difficult to represent the data meaningfully in three dimensions or fewer.
 
 Furthermore, the dataset contains many categorical features that can be used to encode data points in the reduced space, enabling the exploration of patterns across multiple dimensions. For instance, colouring students based on their academic outcomes, such as dropout or graduation status, may reveal distinct clusters or groupings associated with these outcomes.
 
-Although some numerical attributes may be excluded during preprocessing, as discussed in the previous section, the dataset still offers considerable opportunities to incorporate categorical features. Techniques such as one-hot encoding can transform these features into numerical representations, allowing them to be included in the dimensionality reduction process and potentially enriching the resulting projections.
+Although some numerical attributes may be excluded during preprocessing, as discussed in the previous section, the dataset still offers considerable opportunities to incorporate categorical features. Techniques such as one-hot encoding can transform these features into numerical representations, allowing them to be included in the DR process and potentially enriching the resulting projections.
 
 
 ## Overall analytical goal
@@ -55,7 +55,11 @@ The supporting visualizations could be juxtaposed with the main visualization, a
 
 ## Selected DR method and distance metric
 
+The final dimensionality reduction (DR) method and distance metric selected for the user interface are UMAP and Gower distance, respectively. UMAP was chosen primarily due to its ability to preserve local neighbourhood structures, which aligns with the analytical goal of exploring student profiles and their similarities. Furthermore, UMAP produced better separation between data points compared to t-SNE and MDS, resulting in a more interpretable latent space. However, choosing UMAP means that distances between observations in the latent space may be distorted, making it more challenging to identify potential outliers when exploring student profiles and investigating deviations from typical student behaviour.
 
+Gower distance was selected because it performed comparably to simpler distance metrics, such as Euclidean and Manhattan distances, when applied to numerical attributes only. However, unlike these metrics, Gower distance can also accommodate categorical attributes without requiring transformations such as one-hot encoding. Consequently, it allows a broader range of attributes to be incorporated into the analysis while maintaining comparable performance on numerical data.
+
+For a more comprehensive investigation conducted in accordance with the requirements of Task 3, the reader is referred to *research/notebooks/task_3/projection_visualization_and_comparative_evaluation.ipynb*. The notebook, along with instructions on how to execute it, is available in the research folder in the project's [GitHub repository](https://github.com/Petterluring/4dt912-project).
 
 # Disclosures
 
