@@ -5,7 +5,7 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI
 
-from app.paths.constants import DATA_DIR
+from app.app_dependencies import csv_file_path, attribute_types_path
 from app.paths.loading import load_csv_file
 from app.router import health, hello
 
@@ -16,11 +16,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Manage the lifespan of the FastAPI application."""
     logger.info("Starting FastAPI application lifespan management.")
 
-    csv_file_name = "raw_student_dropout_dataset.csv"
-    csv_file_path = DATA_DIR / csv_file_name
     try:
         df = load_csv_file(csv_file_path)
-        df.attrs["dataset_name"] = csv_file_name
+        df.attrs["dataset_name"] = csv_file_path.name
         app.state.dataset = df
         logger.info(f"CSV file loaded successfully: {csv_file_path}")
     except FileNotFoundError as e:
@@ -29,6 +27,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except ValueError as e:
         logger.error(e)
         raise SystemExit(1)
+
+    
 
     yield
     # Perform any shutdown actions here
