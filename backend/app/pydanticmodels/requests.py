@@ -1,6 +1,6 @@
 """Module for HTTP request models using Pydantic."""
 
-from pydantic import Field, field_validator, BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 
 class DataRequestModel(BaseModel):
