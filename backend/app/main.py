@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from pydantic_core import ValidationError
 
 from app.app_dependencies import attribute_types_path, csv_file_path
+from app.exception_handlers import register_exception_handlers
 from app.paths.loading import load_csv_file, load_yaml_file
 from app.pydanticmodels import AttributeTypesModel
 from app.router import health, hello
@@ -50,6 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Shutting down FastAPI application lifespan management.")
 
 app = FastAPI(lifespan=lifespan)
+register_exception_handlers(app)
 app.include_router(hello.router)
 app.include_router(health.router)
 

@@ -6,29 +6,29 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.dependencies.deps import get_attributes_by_type
 from app.pydanticmodels import AttributeTypesModel
 from app.router.dataset.metainfo import router
 
 
 @pytest.fixture
-def attribute_types() -> AttributeTypesModel:
-    """Build the attribute types normally loaded from YAML at startup."""
-    return AttributeTypesModel(
-        binary=["passed"],
-        nominal=["gender", "school"],
-        numerical=["score", "age"],
-        ordinal=["grade"],
-    )
+def client() -> Iterator[TestClient]:
+    """Create an isolated app with a mocked attribute types dependency."""
+    def mock_get_attributes_by_type() -> AttributeTypesModel:
+        return AttributeTypesModel(
+            binary=["passed"],
+            nominal=["gender", "school"],
+            numerical=["score", "age"],
+            ordinal=["grade"],
+        )
 
-
-@pytest.fixture
-def client(attribute_types: AttributeTypesModel) -> Iterator[TestClient]:
-    """Create an isolated app with attribute types stored in the application state."""
     app = FastAPI()
     app.include_router(router)
-    app.state.attribute_types = attribute_types
+    app.dependency_overrides[get_attributes_by_type] = mock_get_attributes_by_type
     with TestClient(app) as test_client:
         yield test_client
+
+    app.dependency_overrides.clear()
 
 
 def test_dataset_attributes_by_type(client: TestClient) -> None:
@@ -54,9 +54,12 @@ def test_dataset_attributes(client: TestClient) -> None:
 
 def test_empty_attribute_types() -> None:
     """Return empty results when no attributes are defined."""
+    def mock_get_attributes_by_type() -> AttributeTypesModel:
+        return AttributeTypesModel()
+
     app = FastAPI()
     app.include_router(router)
-    app.state.attribute_types = AttributeTypesModel()
+    app.dependency_overrides[get_attributes_by_type] = mock_get_attributes_by_type
 
     with TestClient(app) as client:
         by_type = client.get("/api/dataset/attributes-by-type")
@@ -64,3 +67,5 @@ def test_empty_attribute_types() -> None:
 
     assert by_type.json() == {"binary": [], "nominal": [], "numerical": [], "ordinal": []}
     assert flat.json() == []
+
+    app.dependency_overrides.clear()
