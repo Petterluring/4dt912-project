@@ -31,9 +31,7 @@ poetry install
 
 Poetry will create or reuse a virtual environment and install the dependencies declared in `pyproject.toml`, using the versions specified in `poetry.lock`.
 
-## Using the virtual environment in a notebook (vsCode)
-
-## Using the Environment in Jupyter Notebooks
+## Using the Environment in Jupyter Notebooks in vsCode
 
 To use the Poetry environment when running a Jupyter notebook, follow these steps:
 
