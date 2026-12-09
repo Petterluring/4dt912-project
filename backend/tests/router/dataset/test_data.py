@@ -44,7 +44,7 @@ def client() -> Iterator[TestClient]:
             ],
         ),
         (
-            {"columns": ["score"]},
+            {"attributes": ["score"]},
             [{"score": 75}, {"score": 80}, {"score": 85}],
         ),
         (
@@ -55,7 +55,7 @@ def client() -> Iterator[TestClient]:
             ],
         ),
         (
-            {"columns": ["passed", "student_id"], "indices": [1, 0, 1]},
+            {"attributes": ["passed", "student_id"], "indices": [1, 0, 1]},
             [
                 {"passed": True, "student_id": 102},
                 {"passed": True, "student_id": 101},
@@ -78,8 +78,8 @@ def test_fetch_rows(client: TestClient, payload: dict[str, Any], expected: list[
         ({"indices": [-1]}, "indices"),
         ({"indices": ["not-an-index"]}, "indices"),
         ({"indices": "not-a-list"}, "indices"),
-        ({"columns": [123]}, "columns"),
-        ({"columns": "not-a-list"}, "columns"),
+        ({"attributes": [123]}, "attributes"),
+        ({"attributes": "not-a-list"}, "attributes"),
     ],
 )
 def test_fetch_rows_rejects_invalid_request(
@@ -99,9 +99,9 @@ def test_fetch_rows_requires_body(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_fetch_rows_missing_columns(client: TestClient) -> None:
-    """Return a client error for unknown columns."""
-    response = client.post("/api/dataset/fetch-rows", json={"columns": ["score", "missing"]})
+def test_fetch_rows_missing_attributes(client: TestClient) -> None:
+    """Return a client error for unknown attributes."""
+    response = client.post("/api/dataset/fetch-rows", json={"attributes": ["score", "missing"]})
 
     assert response.status_code == 422
     assert response.json() == {"detail": "Columns not found in DataFrame: ['missing']"}

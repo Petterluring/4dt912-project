@@ -1,9 +1,11 @@
 """Module for HTTP request models using Pydantic."""
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
+
+from .models import AttributeBaseModel
 
 
-class DataRequestModel(BaseModel):
+class DataRequestModel(AttributeBaseModel):
     """Data request model for dataset-related requests.
 
     Requests may include
@@ -11,7 +13,6 @@ class DataRequestModel(BaseModel):
     - dimensionality reduction
 
     """
-    columns: list[str] = Field(default_factory=list, description="List of columns for the data request.")
     indices: list[int] = Field(default_factory=list, description="List of indices for the data request.")
 
     @field_validator("indices")

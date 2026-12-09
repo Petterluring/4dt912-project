@@ -36,6 +36,7 @@ testpaths = [
 strict = true
 files = [
     "app",
+    "tests"
 ]
 
 [tool.ruff]

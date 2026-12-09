@@ -10,23 +10,23 @@ def test_defaults_are_empty_lists() -> None:
     """Default to empty columns and indices."""
     model = DataRequestModel()
 
-    assert model.columns == []
+    assert model.attributes == []
     assert model.indices == []
 
 
 def test_default_lists_are_not_shared() -> None:
     """Each instance gets its own default lists."""
     first = DataRequestModel()
-    first.columns.append("a")
+    first.attributes.append("a")
 
-    assert DataRequestModel().columns == []
+    assert DataRequestModel().attributes == []
 
 
 def test_accepts_valid_values() -> None:
     """Accept columns and non-negative indices, including zero."""
-    model = DataRequestModel(columns=["a", "b"], indices=[0, 2, 5])
+    model = DataRequestModel(attributes=["a", "b"], indices=[0, 2, 5])
 
-    assert model.columns == ["a", "b"]
+    assert model.attributes == ["a", "b"]
     assert model.indices == [0, 2, 5]
 
 

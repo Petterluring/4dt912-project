@@ -1,6 +1,21 @@
 """Module for general purpose Pydantic models."""
 
+from typing import Any
+
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class AttributeBaseModel(BaseModel):
+    """Base model for handling attributes in dataset-related requests."""
+
+    attributes: list[str] = Field(default_factory=list, description="List of attributes for the request.")
+
+    @field_validator("attributes", mode="before")
+    def remove_duplicate_attributes(cls, v: Any) -> Any:
+        """Remove duplicate attributes from the list before validation."""
+        if isinstance(v, list):
+            return list(dict.fromkeys(v))
+        return v
 
 
 class AttributeTypesModel(BaseModel):
@@ -11,7 +26,7 @@ class AttributeTypesModel(BaseModel):
     ordinal: list[str] = Field(default_factory=list, description="List of ordinal attribute names.")
 
     @field_validator("*", mode="before")
-    def remove_duplicate_features(cls, v: str) -> str:
+    def remove_duplicate_features(cls, v: Any) -> Any:
         """Remove duplicate features from lists before validation."""
         if isinstance(v, list):
             return list(dict.fromkeys(v))
@@ -31,6 +46,6 @@ class AttributeTypesModel(BaseModel):
         return self.binary + self.nominal + self.numerical + self.ordinal
 
     @property
-    def categorical_attributes(self) -> list[str]:
+    def categorical(self) -> list[str]:
         """Get a list of all categorical attribute names."""
         return self.binary + self.nominal + self.ordinal

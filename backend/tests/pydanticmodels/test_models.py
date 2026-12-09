@@ -117,13 +117,13 @@ class TestAttributeTypesModel:
         )
 
         expected = ["bin1", "nom1", "ord1"]
-        assert model.categorical_attributes == expected
+        assert model.categorical == expected
 
     def test_categorical_attributes_property_with_only_numerical(self) -> None:
         """Test that categorical_attributes returns empty list when only numerical attributes."""
         model = AttributeTypesModel(numerical=["age", "income", "height"])
 
-        assert model.categorical_attributes == []
+        assert model.categorical == []
 
 
     def test_model_accepts_dict_initialization(self) -> None:
