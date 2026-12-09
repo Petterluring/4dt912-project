@@ -40,4 +40,4 @@ def test_rejects_negative_indices(indices: list[int]) -> None:
 def test_rejects_non_integer_indices() -> None:
     """Reject indices that cannot be parsed as integers."""
     with pytest.raises(ValidationError):
-        DataRequestModel(indices=["x"])
+        DataRequestModel(indices=["x"]) # type: ignore[list-item]
