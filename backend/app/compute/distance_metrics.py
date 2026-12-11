@@ -20,5 +20,7 @@ def build_gower_matrix(
         raise ColumnNotFoundError(missing_columns)
 
     df_selected = df[columns]
+    df_selected[numerical_columns] = df_selected[numerical_columns].astype(np.float64)
+    df_selected[categorical_columns] = df_selected[categorical_columns].astype(str)
     cat_features = df_selected.columns.isin(categorical_columns)
     return gower_matrix(df_selected, cat_features=cat_features) # type: ignore[no-any-return]

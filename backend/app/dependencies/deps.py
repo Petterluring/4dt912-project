@@ -1,9 +1,10 @@
 """Dependencies for accessing dependencies within the FastAPI application."""
 
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
 from fastapi import Depends, Request
 from pandas import DataFrame
+from umap.umap_ import UMAP
 
 from app.pydanticmodels import AttributeTypesModel
 
@@ -19,3 +20,9 @@ def get_attributes_by_type(request: Request) -> AttributeTypesModel:
     return cast(AttributeTypesModel, request.app.state.attribute_types)
 
 AttributesByTypeDependency = Annotated[AttributeTypesModel, Depends(get_attributes_by_type)]
+
+def get_umap(request: Request) -> UMAP:
+    """Retrieve the UMAP instance from the FastAPI application's state."""
+    return cast(UMAP, request.app.state.umap)
+
+UMAPDependency = Annotated[UMAP, Depends(get_umap)]

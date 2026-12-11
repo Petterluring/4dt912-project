@@ -6,11 +6,13 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from pydantic_core import ValidationError
 
-from app.app_dependencies import attribute_types_path, csv_file_path
+from app.app_dependencies import attribute_types_path, csv_file_path, umap_kwargs
+from app.compute.dr_builder import UMAP_builder
 from app.exception_handlers import register_exception_handlers
 from app.paths.loading import load_csv_file, load_yaml_file
 from app.pydanticmodels import AttributeTypesModel
 from app.router import health, hello
+from app.router.dataset import computations, data, metainfo
 
 logger = getLogger("uvicorn.error")
 
@@ -45,6 +47,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.error(e)
         raise SystemExit(1)
 
+    app.state.umap = UMAP_builder(
+        n_components=2,
+        kwargs=umap_kwargs
+    )
 
     yield
     # Perform any shutdown actions here
@@ -54,6 +60,9 @@ app = FastAPI(lifespan=lifespan)
 register_exception_handlers(app)
 app.include_router(hello.router)
 app.include_router(health.router)
+app.include_router(computations.router)
+app.include_router(data.router)
+app.include_router(metainfo.router)
 
 @app.get("/")
 def read_root() -> dict[str, str]:
