@@ -1,11 +1,197 @@
-import HelloFastAPIComp from './components/HelloFastAPIComp'
+import { useEffect, useMemo, useState } from 'react'
+import { fetchAttributes, fetchEmbedding, type AttributeGroup, type AttributeTypes, type Point } from './api/dataset'
+
+const groups: { key: AttributeGroup; label: string }[] = [
+  { key: 'numerical', label: 'Numerical' },
+  { key: 'binary', label: 'Binary' },
+  { key: 'nominal', label: 'Nominal' },
+  { key: 'ordinal', label: 'Ordinal' },
+]
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
+}
+
+function Scatterplot({ points }: { points: Point[] }) {
+  const chart = useMemo(() => {
+    const xs = points.map(([x]) => x)
+    const ys = points.map(([, y]) => y)
+    const bounds = (values: number[]) => {
+      const min = Math.min(...values)
+      const max = Math.max(...values)
+      const padding = (max - min || 1) * 0.06
+      return [min - padding, max + padding] as const
+    }
+    const [minX, maxX] = bounds(xs)
+    const [minY, maxY] = bounds(ys)
+    const x = (value: number) => 70 + ((value - minX) / (maxX - minX)) * 820
+    const y = (value: number) => 460 - ((value - minY) / (maxY - minY)) * 410
+    return { minX, maxX, minY, maxY, x, y }
+  }, [points])
+
+  const ticks = Array.from({ length: 5 }, (_, i) => i / 4)
+  return (
+    <svg className="scatterplot" viewBox="0 0 920 520" role="img" aria-label={`UMAP scatterplot with ${points.length.toLocaleString()} students`}>
+      {ticks.map((tick) => {
+        const xValue = chart.minX + (chart.maxX - chart.minX) * tick
+        const yValue = chart.minY + (chart.maxY - chart.minY) * tick
+        return (
+          <g key={tick} className="chart-grid">
+            <line x1={chart.x(xValue)} x2={chart.x(xValue)} y1="50" y2="460" />
+            <line x1="70" x2="890" y1={chart.y(yValue)} y2={chart.y(yValue)} />
+            <text x={chart.x(xValue)} y="482" textAnchor="middle">{xValue.toFixed(1)}</text>
+            <text x="55" y={chart.y(yValue) + 4} textAnchor="end">{yValue.toFixed(1)}</text>
+          </g>
+        )
+      })}
+      <line className="chart-axis" x1="70" x2="890" y1="460" y2="460" />
+      <line className="chart-axis" x1="70" x2="70" y1="50" y2="460" />
+      <g className="chart-points" aria-hidden="true">
+        {points.map(([x, y], index) => (
+          <circle key={index} cx={chart.x(x)} cy={chart.y(y)} r="3">
+            <title>{`Student ${index + 1}: ${x.toFixed(2)}, ${y.toFixed(2)}`}</title>
+          </circle>
+        ))}
+      </g>
+      <text className="axis-label" x="480" y="514" textAnchor="middle">UMAP 1</text>
+      <text className="axis-label" transform="translate(15 255) rotate(-90)" textAnchor="middle">UMAP 2</text>
+    </svg>
+  )
+}
 
 function App() {
+  const [attributes, setAttributes] = useState<AttributeTypes | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [applied, setApplied] = useState<string[]>([])
+  const [points, setPoints] = useState<Point[] | null>(null)
+  const [search, setSearch] = useState('')
+  const [loadingAttributes, setLoadingAttributes] = useState(true)
+  const [loadingEmbedding, setLoadingEmbedding] = useState(false)
+  const [attributeError, setAttributeError] = useState('')
+  const [embeddingError, setEmbeddingError] = useState('')
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function initialize() {
+      setLoadingAttributes(true)
+      setAttributeError('')
+      setEmbeddingError('')
+      try {
+        const result = await fetchAttributes(controller.signal)
+        if (controller.signal.aborted) return
+        const initial = groups.flatMap(({ key }) => result[key])
+        setAttributes(result)
+        setSelected(initial)
+        setLoadingAttributes(false)
+        if (initial.length === 0) {
+          setEmbeddingError('No attributes are available for dimensionality reduction.')
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setAttributeError(message(error))
+          setLoadingAttributes(false)
+        }
+      }
+    }
+    void initialize()
+    return () => controller.abort()
+  }, [retry])
+
+  const allAttributes = attributes ? groups.flatMap(({ key }) => attributes[key]) : []
+  const hasChanges = points !== null && (selected.length !== applied.length || selected.some((name) => !applied.includes(name)))
+
+  async function runEmbedding() {
+    if (selected.length === 0 || loadingEmbedding) return
+    const requested = [...selected]
+    setLoadingEmbedding(true)
+    setEmbeddingError('')
+    try {
+      const embedding = await fetchEmbedding(requested)
+      setPoints(embedding)
+      setApplied(requested)
+    } catch (error) {
+      setEmbeddingError(message(error))
+    } finally {
+      setLoadingEmbedding(false)
+    }
+  }
+
+  function toggleAttribute(name: string) {
+    setSelected((current) => current.includes(name) ? current.filter((item) => item !== name) : [...current, name])
+  }
+
+  function toggleGroup(names: string[]) {
+    setSelected((current) => {
+      if (names.every((name) => current.includes(name))) {
+        return current.filter((name) => !names.includes(name))
+      }
+      return [...current, ...names.filter((name) => !current.includes(name))]
+    })
+  }
+
   return (
-    <main>
-      <h1>Hello, world!</h1>
-      <HelloFastAPIComp />
-    </main>
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand"><span className="brand-icon" aria-hidden="true"><i /><i /><i /><i /></span><span>Student<span className="brand-accent">Scope</span></span></div>
+        <span className="topbar-label">STUDENT DROPOUT DATASET</span>
+      </header>
+
+      <main className="workspace">
+        <div className="page-heading">
+          <div><div className="eyebrow"><span /> INTERACTIVE EXPLORATION</div><h1>Explore the student landscape</h1><p>Discover patterns in the data, one projection at a time.</p></div>
+          <div className="dataset-badge"><span className="dataset-icon" aria-hidden="true">▦</span><span><strong>Student dropout</strong><small>Dataset explorer</small></span></div>
+        </div>
+
+        <div className="layout">
+          <aside className="panel sidebar">
+            <div className="sidebar-heading"><div><div className="section-kicker">CONFIGURATION</div><h2>Attributes</h2></div><span className="settings-icon" aria-hidden="true">☷</span></div>
+            <p className="sidebar-description">Choose which attributes shape the projection.</p>
+            {attributeError ? (
+              <div className="error-box" role="alert">{attributeError}<button className="text-button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
+            ) : loadingAttributes ? <p className="muted-status">Loading attributes...</p> : (
+              <>
+                <div className="selection-summary"><span><strong>{selected.length}</strong> included</span><span className="summary-divider" /><span><strong>{allAttributes.length - selected.length}</strong> excluded</span></div>
+                <div className="search-wrap"><span aria-hidden="true">⌕</span><input aria-label="Search attributes" type="search" placeholder="Search attributes..." value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+                <div className="list-toolbar"><span>ATTRIBUTES <span className="total-count">{allAttributes.length}</span></span><div><button className="text-button" onClick={() => setSelected(allAttributes)}>Select all</button><span className="toolbar-divider">/</span><button className="text-button" onClick={() => setSelected([])}>Clear</button></div></div>
+                <div className="attribute-list">
+                  {groups.map(({ key, label }) => {
+                    const groupAttributes = attributes?.[key] ?? []
+                    const visible = groupAttributes.filter((name) => name.toLowerCase().includes(search.toLowerCase()))
+                    if (!visible.length) return null
+                    const allIncluded = groupAttributes.every((name) => selected.includes(name))
+                    const someIncluded = groupAttributes.some((name) => selected.includes(name))
+                    return <section className="attribute-group" key={key}>
+                      <div className="group-heading"><h3>{label} <span>{groupAttributes.length}</span></h3><label className="group-toggle"><span className={`attribute-state ${allIncluded ? 'included' : someIncluded ? 'mixed' : ''}`}>{allIncluded ? 'All included' : someIncluded ? 'Mixed' : 'All excluded'}</span><span className="switch"><input type="checkbox" checked={allIncluded} ref={(input) => { if (input) input.indeterminate = someIncluded && !allIncluded }} onChange={() => toggleGroup(groupAttributes)} aria-label={`Include all ${label.toLowerCase()} attributes`} /><span className="switch-track" /></span></label></div>
+                      {visible.map((name) => (
+                        <label className="attribute-row" key={name}><span className="attribute-name">{name}</span><span className={`attribute-state ${selected.includes(name) ? 'included' : ''}`}>{selected.includes(name) ? 'Included' : 'Excluded'}</span><span className="switch"><input type="checkbox" checked={selected.includes(name)} onChange={() => toggleAttribute(name)} aria-label={`Include ${name}`} /><span className="switch-track" /></span></label>
+                      ))}
+                    </section>
+                  })}
+                  {!allAttributes.some((name) => name.toLowerCase().includes(search.toLowerCase())) && <p className="muted-status">No matching attributes.</p>}
+                </div>
+                <div className="sidebar-footer">
+                  <button className="run-button" disabled={selected.length === 0 || loadingEmbedding} onClick={() => void runEmbedding()}><span aria-hidden="true">✦</span> {loadingEmbedding ? 'Running projection...' : 'Run projection'} <span className="button-arrow" aria-hidden="true">→</span></button>
+                  <p>{selected.length === 0 ? 'Select at least one attribute to run.' : 'Changes apply when you run a new projection.'}</p>
+                </div>
+              </>
+            )}
+          </aside>
+
+          <section className="panel visualization" aria-labelledby="visualization-title">
+            <div className="viz-header"><div><div className="section-kicker">DIMENSIONALITY REDUCTION</div><h2 id="visualization-title">Student landscape <span className="method-tag">UMAP</span></h2><p>Each point represents a student in the dataset.</p></div><div className="viz-count"><span className="live-dot" /> {points ? `${points.length.toLocaleString()} students` : 'Awaiting projection'}</div></div>
+            <div className="plot-area" aria-busy={loadingEmbedding}>
+              {points ? <Scatterplot points={points} /> : !loadingEmbedding && <div className="plot-empty"><span className="empty-icon">✧</span><strong>Your projection will appear here</strong><span>Select attributes and run the projection to explore the data.</span></div>}
+              {loadingEmbedding && <div className="plot-overlay" role="status"><span className="spinner" aria-hidden="true" /><strong>{points ? 'Updating projection' : 'Creating your projection'}</strong><span>This may take a moment.</span></div>}
+            </div>
+            {embeddingError && <div className="chart-error" role="alert">{embeddingError}</div>}
+            {hasChanges && <div className="chart-notice">Your attribute selection has changed. Run the projection to update the chart.</div>}
+            <div className="viz-footer"><span><span className="legend-dot" /> Student</span><span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
+          </section>
+        </div>
+        <footer className="page-footer"><span>STUDENTSCOPE <span> / </span> DATA EXPLORER</span><span>Explore the story behind the data.</span></footer>
+      </main>
+    </div>
   )
 }
 

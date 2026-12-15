@@ -29,6 +29,8 @@ def dimensionality_reduction(
     )
 
     umap_embedding = umap_dep.fit_transform(gower)  # type: ignore[no-untyped-call]
-    print(umap_embedding)
 
-    return {"message": "Dimensionality reduction not implemented yet."}
+    #convert the umap embedding to a list of lists for JSON serialization
+    umap_embedding_list = umap_embedding.tolist()  # type: ignore[no-untyped-call]
+
+    return {"umap_embedding": umap_embedding_list}
