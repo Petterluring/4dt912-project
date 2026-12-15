@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { polygonContains } from 'd3'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { fetchAttributes, fetchEmbedding, fetchRows, type AttributeGroup, type AttributeTypes, type DatasetRow, type Point } from './api/dataset'
 import Histogram from './components/Histogram'
+import ComparisonHistogram from './components/ComparisonHistogram'
+import { GROUP_COLORS, type ComparisonGroup } from './components/comparison'
 
 const groups: { key: AttributeGroup; label: string }[] = [
   { key: 'numerical', label: 'Numerical' },
@@ -13,7 +16,15 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 }
 
-function Scatterplot({ points }: { points: Point[] }) {
+function Scatterplot({ points, selectionMode, selectionEnabled, groups, onSelect }: {
+  points: Point[]
+  selectionMode: 'rectangle' | 'lasso'
+  selectionEnabled: boolean
+  groups: ComparisonGroup[]
+  onSelect: (indices: number[]) => void
+}) {
+  const [outline, setOutline] = useState<Point[]>([])
+  const gesture = useRef<Point[] | null>(null)
   const chart = useMemo(() => {
     const xs = points.map(([x]) => x)
     const ys = points.map(([, y]) => y)
@@ -30,9 +41,59 @@ function Scatterplot({ points }: { points: Point[] }) {
     return { minX, maxX, minY, maxY, x, y }
   }, [points])
 
+  function position(event: PointerEvent<SVGSVGElement>): Point {
+    const svg = event.currentTarget
+    const matrix = svg.getScreenCTM()
+    if (!matrix) throw new Error('Unable to determine scatterplot coordinates.')
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+    return [Math.max(70, Math.min(890, point.x)), Math.max(50, Math.min(460, point.y))]
+  }
+
+  function startSelection(event: PointerEvent<SVGSVGElement>) {
+    if (!selectionEnabled || event.button !== 0) return
+    const point = position(event)
+    if (point[0] <= 70 || point[0] >= 890 || point[1] <= 50 || point[1] >= 460) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    gesture.current = [point]
+    setOutline([point])
+  }
+
+  function moveSelection(event: PointerEvent<SVGSVGElement>) {
+    if (!gesture.current) return
+    const point = position(event)
+    gesture.current = selectionMode === 'rectangle'
+      ? [gesture.current[0], point]
+      : [...gesture.current, point]
+    setOutline(gesture.current)
+  }
+
+  function finishSelection(event: PointerEvent<SVGSVGElement>) {
+    if (!gesture.current) return
+    const current = [...gesture.current, position(event)]
+    gesture.current = null
+    setOutline([])
+    const start = current[0]
+    const end = current[current.length - 1]
+    if (selectionMode === 'rectangle' && (Math.abs(end[0] - start[0]) < 3 || Math.abs(end[1] - start[1]) < 3)) return
+    if (selectionMode === 'lasso' && current.length < 4) return
+    const indices = points.flatMap(([x, y], index) => {
+      const screenPoint: Point = [chart.x(x), chart.y(y)]
+      const inside = selectionMode === 'rectangle'
+        ? screenPoint[0] >= Math.min(start[0], end[0]) && screenPoint[0] <= Math.max(start[0], end[0]) &&
+          screenPoint[1] >= Math.min(start[1], end[1]) && screenPoint[1] <= Math.max(start[1], end[1])
+        : polygonContains(current, screenPoint)
+      return inside ? [index] : []
+    })
+    if (indices.length) onSelect(indices)
+  }
+
+  const pointColors = new Map<number, string>()
+  groups.forEach((group) => group.indices.forEach((index) => pointColors.set(index, group.color)))
   const ticks = Array.from({ length: 5 }, (_, i) => i / 4)
   return (
-    <svg className="scatterplot" viewBox="0 0 920 520" role="img" aria-label={`UMAP scatterplot with ${points.length.toLocaleString()} students`}>
+    <svg className={`scatterplot ${selectionEnabled ? 'selecting' : ''}`} viewBox="0 0 920 520" role="img" aria-label={`UMAP scatterplot with ${points.length.toLocaleString()} students`}
+      onPointerDown={startSelection} onPointerMove={moveSelection} onPointerUp={finishSelection}
+      onPointerCancel={() => { gesture.current = null; setOutline([]) }}>
       {ticks.map((tick) => {
         const xValue = chart.minX + (chart.maxX - chart.minX) * tick
         const yValue = chart.minY + (chart.maxY - chart.minY) * tick
@@ -49,11 +110,14 @@ function Scatterplot({ points }: { points: Point[] }) {
       <line className="chart-axis" x1="70" x2="70" y1="50" y2="460" />
       <g className="chart-points" aria-hidden="true">
         {points.map(([x, y], index) => (
-          <circle key={index} cx={chart.x(x)} cy={chart.y(y)} r="3">
+          <circle key={index} cx={chart.x(x)} cy={chart.y(y)} r="3" style={pointColors.has(index) ? { fill: pointColors.get(index), fillOpacity: 1 } : undefined}>
             <title>{`Student ${index + 1}: ${x.toFixed(2)}, ${y.toFixed(2)}`}</title>
           </circle>
         ))}
       </g>
+      {outline.length > 1 && (selectionMode === 'rectangle'
+        ? <rect className="selection-outline" x={Math.min(outline[0][0], outline[1][0])} y={Math.min(outline[0][1], outline[1][1])} width={Math.abs(outline[1][0] - outline[0][0])} height={Math.abs(outline[1][1] - outline[0][1])} />
+        : <polygon className="selection-outline" points={outline.map((point) => point.join(',')).join(' ')} />)}
       <text className="axis-label" x="480" y="514" textAnchor="middle">UMAP 1</text>
       <text className="axis-label" transform="translate(15 255) rotate(-90)" textAnchor="middle">UMAP 2</text>
     </svg>
@@ -74,6 +138,9 @@ function App() {
   const [rows, setRows] = useState<DatasetRow[] | null>(null)
   const [rowsError, setRowsError] = useState('')
   const [rowsRetry, setRowsRetry] = useState(0)
+  const [histogramMode, setHistogramMode] = useState<'global' | 'compare'>('global')
+  const [selectionMode, setSelectionMode] = useState<'rectangle' | 'lasso'>('rectangle')
+  const [comparisonGroups, setComparisonGroups] = useState<ComparisonGroup[]>([])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -124,6 +191,7 @@ function App() {
       const embedding = await fetchEmbedding(requested)
       setPoints(embedding)
       setApplied(requested)
+      setComparisonGroups([])
     } catch (error) {
       setEmbeddingError(message(error))
     } finally {
@@ -194,18 +262,27 @@ function App() {
 
           <section className="panel visualization" aria-labelledby="visualization-title">
             <div className="viz-header"><div><div className="section-kicker">DIMENSIONALITY REDUCTION</div><h2 id="visualization-title">Student landscape <span className="method-tag">UMAP</span></h2><p>Each point represents a student in the dataset.</p></div><div className="viz-count"><span className="live-dot" /> {points ? `${points.length.toLocaleString()} students` : 'Awaiting projection'}</div></div>
+            {histogramMode === 'compare' && points && (
+              <div className="selection-toolbar">
+                <label>Selection tool <select value={selectionMode} onChange={(event) => setSelectionMode(event.target.value as 'rectangle' | 'lasso')}><option value="rectangle">Rectangle</option><option value="lasso">Lasso</option></select></label>
+                <span>{comparisonGroups.length === 4 ? 'Maximum of 4 groups selected.' : `Drag on the plot to select a group (${comparisonGroups.length}/4).`}</span>
+                <button className="clear-selection" onClick={() => setComparisonGroups([])} disabled={!comparisonGroups.length}>Clear selections</button>
+              </div>
+            )}
             <div className="plot-area" aria-busy={loadingEmbedding}>
-              {points ? <Scatterplot points={points} /> : !loadingEmbedding && <div className="plot-empty"><span className="empty-icon">✧</span><strong>Your projection will appear here</strong><span>Select attributes and run the projection to explore the data.</span></div>}
+              {points ? <Scatterplot points={points} selectionMode={selectionMode} selectionEnabled={histogramMode === 'compare' && !!rows && rows.length === points.length && comparisonGroups.length < 4 && !loadingEmbedding} groups={histogramMode === 'compare' ? comparisonGroups : []} onSelect={(indices) => setComparisonGroups((current) => current.length < 4 ? [...current, { indices, color: GROUP_COLORS[current.length] }] : current)} /> : !loadingEmbedding && <div className="plot-empty"><span className="empty-icon">✧</span><strong>Your projection will appear here</strong><span>Select attributes and run the projection to explore the data.</span></div>}
               {loadingEmbedding && <div className="plot-overlay" role="status"><span className="spinner" aria-hidden="true" /><strong>{points ? 'Updating projection' : 'Creating your projection'}</strong><span>This may take a moment.</span></div>}
             </div>
             {embeddingError && <div className="chart-error" role="alert">{embeddingError}</div>}
+            {histogramMode === 'compare' && points && rows && rows.length !== points.length && <div className="chart-error" role="alert">Cannot select groups: the projection and dataset have different numbers of rows. Run the projection again.</div>}
             {hasChanges && <div className="chart-notice">Your attribute selection has changed. Run the projection to update the chart.</div>}
             <div className="viz-footer"><span><span className="legend-dot" /> Student</span><span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
           </section>
         </div>
         {points && <section className="panel histogram" aria-labelledby="histogram-title">
           <div className="viz-header">
-            <div><div className="section-kicker">DATA DISTRIBUTION</div><h2 id="histogram-title">Attribute distribution</h2><p>Explore numerical attributes across the full dataset.</p></div>
+            <div><div className="section-kicker">DATA DISTRIBUTION</div><h2 id="histogram-title">Attribute distribution</h2><p>{histogramMode === 'global' ? 'Explore numerical attributes across the full dataset.' : 'Compare numerical attributes across selected groups.'}</p></div>
+            <label className="mode-control">Histogram mode <select value={histogramMode} onChange={(event) => setHistogramMode(event.target.value as 'global' | 'compare')}><option value="global">Global</option><option value="compare">Compare</option></select></label>
           </div>
           {rowsError ? (
             <div className="chart-error" role="alert">{rowsError} <button className="text-button" onClick={() => { setRowsError(''); setRowsRetry((value) => value + 1) }}>Try again</button></div>
@@ -213,7 +290,7 @@ function App() {
             <p className="muted-status">Attribute metadata could not be loaded. Retry using the attributes panel.</p>
           ) : !rows || !attributes ? (
             <p className="muted-status" role="status">Loading dataset...</p>
-          ) : <Histogram attributes={attributes.numerical} rows={rows} />}
+          ) : histogramMode === 'global' ? <Histogram attributes={attributes.numerical} rows={rows} /> : <ComparisonHistogram attributes={attributes.numerical} rows={rows} groups={comparisonGroups} />}
         </section>}
         <footer className="page-footer"><span>STUDENTSCOPE <span> / </span> DATA EXPLORER</span><span>Explore the story behind the data.</span></footer>
       </main>

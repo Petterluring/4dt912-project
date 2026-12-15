@@ -1,0 +1,102 @@
+import { bin, extent, max, mean, scaleLinear } from 'd3'
+import { useMemo, useState } from 'react'
+import type { DatasetRow } from '../api/dataset'
+import type { ComparisonGroup } from './comparison'
+
+type Props = {
+  attributes: string[]
+  rows: DatasetRow[]
+  groups: ComparisonGroup[]
+}
+
+export default function ComparisonHistogram({ attributes, rows, groups }: Props) {
+  const [selected, setSelected] = useState('')
+  const [layout, setLayout] = useState<'overlay' | 'juxtaposed'>('overlay')
+  const attribute = attributes.includes(selected) ? selected : attributes[0]
+  const chart = useMemo(() => {
+    const series = groups.map((group, index) => {
+      const values = group.indices.map((rowIndex) => rows[rowIndex]?.[attribute]).filter(
+        (value): value is number => typeof value === 'number' && Number.isFinite(value),
+      )
+      const average = mean(values)
+      const deviation = average === undefined ? undefined : Math.sqrt(mean(values, (value) => (value - average) ** 2)!)
+      return { ...group, index, values, average, deviation }
+    })
+    const values = series.flatMap((group) => group.values)
+    if (!values.length) return { series, plot: null }
+    const [minimum, maximum] = extent(values)
+    if (minimum === undefined || maximum === undefined) return { series, plot: null }
+    const padding = minimum === maximum ? Math.abs(minimum) * 0.05 || 0.5 : 0
+    const x = scaleLinear().domain([minimum - padding, maximum + padding]).nice().range([70, 890])
+    const domain: [number, number] = [x.domain()[0], x.domain()[1]]
+    const makeBins = bin().domain(domain).thresholds(x.ticks(12))
+    const plottedSeries = series.map((group) => ({ ...group, bins: makeBins(group.values) }))
+    const y = scaleLinear().domain([0, max(plottedSeries, (group) => max(group.bins, (item) => item.length) ?? 0) || 1]).nice().range([260, 20])
+    return { series, plot: { x, y, series: plottedSeries } }
+  }, [attribute, groups, rows])
+
+  if (!attributes.length) return <p className="muted-status">No numerical attributes are available.</p>
+
+  const format = (value: number | undefined) => value === undefined ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  const plot = chart.plot
+  function renderPlot(series: NonNullable<typeof plot>['series'], label: string) {
+    if (!plot) return null
+    return (
+      <svg className="histogram-chart comparison-chart" viewBox="0 0 920 320" role="img" aria-label={`${label} histogram of ${attribute}`}>
+        {plot.y.ticks(5).filter(Number.isInteger).map((tick) => (
+          <g key={tick} className="chart-grid">
+            <line x1="70" x2="890" y1={plot.y(tick)} y2={plot.y(tick)} />
+            <text x="58" y={plot.y(tick) + 4} textAnchor="end">{tick.toLocaleString()}</text>
+          </g>
+        ))}
+        {series.map((group) => group.bins.map((item, index) => (
+          <rect key={`${group.index}-${index}`} x={plot.x(item.x0!)} y={plot.y(item.length)}
+            width={Math.max(0, plot.x(item.x1!) - plot.x(item.x0!) - 1)} height={260 - plot.y(item.length)}
+            fill={group.color} fillOpacity={layout === 'overlay' ? 0.42 : 0.75} stroke={group.color} strokeWidth="1">
+            <title>{`Group ${group.index + 1}, ${item.x0} to ${item.x1}: ${item.length} students`}</title>
+          </rect>
+        )))}
+        <line className="chart-axis" x1="70" x2="890" y1="260" y2="260" />
+        <line className="chart-axis" x1="70" x2="70" y1="20" y2="260" />
+        {plot.x.ticks(6).map((tick) => <text className="histogram-tick" key={tick} x={plot.x(tick)} y="280" textAnchor="middle">{tick.toLocaleString()}</text>)}
+        <text className="axis-label" x="480" y="310" textAnchor="middle">{attribute}</text>
+        <text className="axis-label" transform="translate(15 140) rotate(-90)" textAnchor="middle">Students</text>
+      </svg>
+    )
+  }
+
+  return (
+    <div className="comparison-content">
+      <div className="comparison-controls">
+        <label className="histogram-controls">Numerical attribute
+          <select value={attribute} onChange={(event) => setSelected(event.target.value)}>
+            {attributes.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <label className="histogram-controls">Display
+          <select value={layout} onChange={(event) => setLayout(event.target.value as 'overlay' | 'juxtaposed')}>
+            <option value="overlay">Overlaying</option><option value="juxtaposed">Juxtaposed</option>
+          </select>
+        </label>
+      </div>
+      {!groups.length ? <p className="muted-status">Select up to four groups in the student landscape above to compare their distributions.</p> : (
+        <div className="comparison-results">
+          <div className={`comparison-plots ${layout === 'juxtaposed' ? 'juxtaposed' : ''}`}>
+            {plot ? layout === 'overlay' ? renderPlot(plot.series, 'Overlaid groups') : plot.series.map((group) => (
+              <div key={group.index} className="comparison-panel"><h3 style={{ color: group.color }}>Group {group.index + 1}</h3>{renderPlot([group], `Group ${group.index + 1}`)}</div>
+            )) : <p className="muted-status">No valid numerical values are available for the selected groups.</p>}
+          </div>
+          <div className="statistics-wrap">
+            <table className="statistics-table">
+              <caption>Group statistics</caption>
+              <thead><tr><th scope="col">Group</th><th scope="col">Mean</th><th scope="col">Population SD</th><th scope="col">Valid / selected</th></tr></thead>
+              <tbody>{chart.series.map((group) => (
+                <tr key={group.index} style={{ color: group.color }}><th scope="row"><span className="group-swatch" style={{ backgroundColor: group.color }} />Group {group.index + 1}</th><td>{format(group.average)}</td><td>{format(group.deviation)}</td><td>{group.values.length.toLocaleString()} / {group.indices.length.toLocaleString()}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
