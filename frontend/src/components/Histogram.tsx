@@ -30,43 +30,45 @@ export default function Histogram({ attributes, rows }: Props) {
   if (!attributes.length) return <p className="muted-status">No numerical attributes are available.</p>
 
   return (
-    <>
-      <div className="histogram-controls">
-        <label htmlFor="histogram-attribute">Numerical attribute</label>
-        <select id="histogram-attribute" value={attribute} onChange={(event) => setSelected(event.target.value)}>
-          {attributes.map((name) => <option key={name} value={name}>{name}</option>)}
-        </select>
-      </div>
-      {chart ? (
-        <>
+    <div className="histogram-content">
+      <div className="histogram-details">
+        <div className="histogram-controls">
+          <label htmlFor="histogram-attribute">Numerical attribute</label>
+          <select id="histogram-attribute" value={attribute} onChange={(event) => setSelected(event.target.value)}>
+            {attributes.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </div>
+        {chart && (
           <div className="histogram-metrics">
             <span>Mean <strong>{chart.average.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></span>
             <span>Population standard deviation <strong>{chart.standardDeviation.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></span>
             <span>Valid observations <strong>{chart.values.length.toLocaleString()} / {rows.length.toLocaleString()}</strong></span>
           </div>
-          <svg className="histogram-chart" viewBox="0 0 920 320" role="img" aria-label={`Histogram of ${attribute}, ${chart.values.length.toLocaleString()} valid observations`}>
-            {chart.y.ticks(5).filter(Number.isInteger).map((tick) => (
-              <g key={tick} className="chart-grid">
-                <line x1="70" x2="890" y1={chart.y(tick)} y2={chart.y(tick)} />
-                <text x="58" y={chart.y(tick) + 4} textAnchor="end">{tick.toLocaleString()}</text>
-              </g>
-            ))}
-            {chart.bins.map((item, index) => (
-              <rect className="histogram-bar" key={index} x={chart.x(item.x0!)} y={chart.y(item.length)}
-                width={Math.max(0, chart.x(item.x1!) - chart.x(item.x0!) - 1)} height={260 - chart.y(item.length)}>
-                <title>{`${item.x0} to ${item.x1}: ${item.length} students`}</title>
-              </rect>
-            ))}
-            <line className="chart-axis" x1="70" x2="890" y1="260" y2="260" />
-            <line className="chart-axis" x1="70" x2="70" y1="20" y2="260" />
-            {chart.x.ticks(6).map((tick) => (
-              <text className="histogram-tick" key={tick} x={chart.x(tick)} y="280" textAnchor="middle">{tick.toLocaleString()}</text>
-            ))}
-            <text className="axis-label" x="480" y="310" textAnchor="middle">{attribute}</text>
-            <text className="axis-label" transform="translate(15 140) rotate(-90)" textAnchor="middle">Students</text>
-          </svg>
-        </>
+        )}
+      </div>
+      {chart ? (
+        <svg className="histogram-chart" viewBox="0 0 920 320" role="img" aria-label={`Histogram of ${attribute}, ${chart.values.length.toLocaleString()} valid observations`}>
+          {chart.y.ticks(5).filter(Number.isInteger).map((tick) => (
+            <g key={tick} className="chart-grid">
+              <line x1="70" x2="890" y1={chart.y(tick)} y2={chart.y(tick)} />
+              <text x="58" y={chart.y(tick) + 4} textAnchor="end">{tick.toLocaleString()}</text>
+            </g>
+          ))}
+          {chart.bins.map((item, index) => (
+            <rect className="histogram-bar" key={index} x={chart.x(item.x0!)} y={chart.y(item.length)}
+              width={Math.max(0, chart.x(item.x1!) - chart.x(item.x0!) - 1)} height={260 - chart.y(item.length)}>
+              <title>{`${item.x0} to ${item.x1}: ${item.length} students`}</title>
+            </rect>
+          ))}
+          <line className="chart-axis" x1="70" x2="890" y1="260" y2="260" />
+          <line className="chart-axis" x1="70" x2="70" y1="20" y2="260" />
+          {chart.x.ticks(6).map((tick) => (
+            <text className="histogram-tick" key={tick} x={chart.x(tick)} y="280" textAnchor="middle">{tick.toLocaleString()}</text>
+          ))}
+          <text className="axis-label" x="480" y="310" textAnchor="middle">{attribute}</text>
+          <text className="axis-label" transform="translate(15 140) rotate(-90)" textAnchor="middle">Students</text>
+        </svg>
       ) : <p className="muted-status">No valid numerical values are available for this attribute.</p>}
-    </>
+    </div>
   )
 }

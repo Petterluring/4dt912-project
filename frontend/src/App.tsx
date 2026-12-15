@@ -203,7 +203,7 @@ function App() {
             <div className="viz-footer"><span><span className="legend-dot" /> Student</span><span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
           </section>
         </div>
-        <section className="panel histogram" aria-labelledby="histogram-title">
+        {points && <section className="panel histogram" aria-labelledby="histogram-title">
           <div className="viz-header">
             <div><div className="section-kicker">DATA DISTRIBUTION</div><h2 id="histogram-title">Attribute distribution</h2><p>Explore numerical attributes across the full dataset.</p></div>
           </div>
@@ -214,7 +214,7 @@ function App() {
           ) : !rows || !attributes ? (
             <p className="muted-status" role="status">Loading dataset...</p>
           ) : <Histogram attributes={attributes.numerical} rows={rows} />}
-        </section>
+        </section>}
         <footer className="page-footer"><span>STUDENTSCOPE <span> / </span> DATA EXPLORER</span><span>Explore the story behind the data.</span></footer>
       </main>
     </div>
