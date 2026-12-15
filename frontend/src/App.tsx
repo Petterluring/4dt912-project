@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchAttributes, fetchEmbedding, type AttributeGroup, type AttributeTypes, type Point } from './api/dataset'
+import { fetchAttributes, fetchEmbedding, fetchRows, type AttributeGroup, type AttributeTypes, type DatasetRow, type Point } from './api/dataset'
+import Histogram from './components/Histogram'
 
 const groups: { key: AttributeGroup; label: string }[] = [
   { key: 'numerical', label: 'Numerical' },
@@ -70,6 +71,19 @@ function App() {
   const [attributeError, setAttributeError] = useState('')
   const [embeddingError, setEmbeddingError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [rows, setRows] = useState<DatasetRow[] | null>(null)
+  const [rowsError, setRowsError] = useState('')
+  const [rowsRetry, setRowsRetry] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchRows(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setRows(result)
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setRowsError(message(error))
+    })
+    return () => controller.abort()
+  }, [rowsRetry])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -189,6 +203,18 @@ function App() {
             <div className="viz-footer"><span><span className="legend-dot" /> Student</span><span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
           </section>
         </div>
+        <section className="panel histogram" aria-labelledby="histogram-title">
+          <div className="viz-header">
+            <div><div className="section-kicker">DATA DISTRIBUTION</div><h2 id="histogram-title">Attribute distribution</h2><p>Explore numerical attributes across the full dataset.</p></div>
+          </div>
+          {rowsError ? (
+            <div className="chart-error" role="alert">{rowsError} <button className="text-button" onClick={() => { setRowsError(''); setRowsRetry((value) => value + 1) }}>Try again</button></div>
+          ) : attributeError ? (
+            <p className="muted-status">Attribute metadata could not be loaded. Retry using the attributes panel.</p>
+          ) : !rows || !attributes ? (
+            <p className="muted-status" role="status">Loading dataset...</p>
+          ) : <Histogram attributes={attributes.numerical} rows={rows} />}
+        </section>
         <footer className="page-footer"><span>STUDENTSCOPE <span> / </span> DATA EXPLORER</span><span>Explore the story behind the data.</span></footer>
       </main>
     </div>

@@ -1,6 +1,7 @@
 export type AttributeGroup = 'binary' | 'nominal' | 'numerical' | 'ordinal'
 export type AttributeTypes = Record<AttributeGroup, string[]>
 export type Point = [number, number]
+export type DatasetRow = Record<string, unknown>
 
 async function request(path: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(path, init)
@@ -19,6 +20,20 @@ export async function fetchAttributes(signal?: AbortSignal): Promise<AttributeTy
     throw new Error('Invalid attribute response from the server.')
   }
   return result as AttributeTypes
+}
+
+export async function fetchRows(signal?: AbortSignal): Promise<DatasetRow[]> {
+  const data = await request('/api/dataset/fetch-rows', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+    signal,
+  })
+  if (typeof data !== 'object' || data === null || !('data' in data) || !Array.isArray(data.data) ||
+      !data.data.every((row: unknown) => typeof row === 'object' && row !== null && !Array.isArray(row))) {
+    throw new Error('Invalid dataset response from the server.')
+  }
+  return data.data as DatasetRow[]
 }
 
 export async function fetchEmbedding(attributes: string[], signal?: AbortSignal): Promise<Point[]> {
