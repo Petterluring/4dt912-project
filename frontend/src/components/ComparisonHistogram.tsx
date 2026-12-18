@@ -2,6 +2,8 @@ import { bin, extent, max, mean, scaleLinear } from 'd3'
 import { useMemo, useState } from 'react'
 import type { DatasetRow } from '../api/dataset'
 import type { ComparisonGroup } from './comparison'
+import ToggleGroup from './ToggleGroup'
+import { binValue, formatTick, Y_AXIS_OPTIONS, yAxisLabel, type YAxisMode } from './yAxis'
 
 type Props = {
   attributes: string[]
@@ -9,9 +11,17 @@ type Props = {
   groups: ComparisonGroup[]
 }
 
+type Layout = 'overlay' | 'juxtaposed'
+
+const LAYOUT_OPTIONS: { value: Layout; label: string }[] = [
+  { value: 'overlay', label: 'Overlaying' },
+  { value: 'juxtaposed', label: 'Juxtaposed' },
+]
+
 export default function ComparisonHistogram({ attributes, rows, groups }: Props) {
   const [selected, setSelected] = useState('')
-  const [layout, setLayout] = useState<'overlay' | 'juxtaposed'>('overlay')
+  const [yMode, setYMode] = useState<YAxisMode>('count')
+  const [layout, setLayout] = useState<Layout>('overlay')
   const attribute = attributes.includes(selected) ? selected : attributes[0]
   const chart = useMemo(() => {
     const series = groups.map((group, index) => {
@@ -31,9 +41,9 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
     const domain: [number, number] = [x.domain()[0], x.domain()[1]]
     const makeBins = bin().domain(domain).thresholds(x.ticks(12))
     const plottedSeries = series.map((group) => ({ ...group, bins: makeBins(group.values) }))
-    const y = scaleLinear().domain([0, max(plottedSeries, (group) => max(group.bins, (item) => item.length) ?? 0) || 1]).nice().range([260, 20])
+    const y = scaleLinear().domain([0, max(plottedSeries, (group) => max(group.bins, (item) => binValue(item, group.values.length, yMode)) ?? 0) || 1]).nice().range([260, 20])
     return { series, plot: { x, y, series: plottedSeries } }
-  }, [attribute, groups, rows])
+  }, [attribute, groups, rows, yMode])
 
   if (!attributes.length) return <p className="muted-status">No numerical attributes are available.</p>
 
@@ -43,15 +53,15 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
     if (!plot) return null
     return (
       <svg className="histogram-chart comparison-chart" viewBox="0 0 920 320" role="img" aria-label={`${label} histogram of ${attribute}`}>
-        {plot.y.ticks(5).filter(Number.isInteger).map((tick) => (
+        {plot.y.ticks(5).filter((tick) => yMode === 'density' || Number.isInteger(tick)).map((tick) => (
           <g key={tick} className="chart-grid">
             <line x1="70" x2="890" y1={plot.y(tick)} y2={plot.y(tick)} />
-            <text x="58" y={plot.y(tick) + 4} textAnchor="end">{tick.toLocaleString()}</text>
+            <text x="58" y={plot.y(tick) + 4} textAnchor="end">{formatTick(tick, yMode)}</text>
           </g>
         ))}
         {series.map((group) => group.bins.map((item, index) => (
-          <rect key={`${group.index}-${index}`} x={plot.x(item.x0!)} y={plot.y(item.length)}
-            width={Math.max(0, plot.x(item.x1!) - plot.x(item.x0!) - 1)} height={260 - plot.y(item.length)}
+          <rect key={`${group.index}-${index}`} x={plot.x(item.x0!)} y={plot.y(binValue(item, group.values.length, yMode))}
+            width={Math.max(0, plot.x(item.x1!) - plot.x(item.x0!) - 1)} height={260 - plot.y(binValue(item, group.values.length, yMode))}
             fill={group.color} fillOpacity={layout === 'overlay' ? 0.42 : 0.75} stroke={group.color} strokeWidth="1">
             <title>{`Group ${group.index + 1}, ${item.x0} to ${item.x1}: ${item.length} students`}</title>
           </rect>
@@ -60,7 +70,7 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
         <line className="chart-axis" x1="70" x2="70" y1="20" y2="260" />
         {plot.x.ticks(6).map((tick) => <text className="histogram-tick" key={tick} x={plot.x(tick)} y="280" textAnchor="middle">{tick.toLocaleString()}</text>)}
         <text className="axis-label" x="480" y="310" textAnchor="middle">{attribute}</text>
-        <text className="axis-label" transform="translate(15 140) rotate(-90)" textAnchor="middle">Students</text>
+        <text className="axis-label" transform="translate(15 140) rotate(-90)" textAnchor="middle">{yAxisLabel(yMode)}</text>
       </svg>
     )
   }
@@ -73,11 +83,8 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
             {attributes.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>
-        <label className="histogram-controls">Display
-          <select value={layout} onChange={(event) => setLayout(event.target.value as 'overlay' | 'juxtaposed')}>
-            <option value="overlay">Overlaying</option><option value="juxtaposed">Juxtaposed</option>
-          </select>
-        </label>
+        <div className="histogram-controls"><span>Display</span><ToggleGroup label="Display" options={LAYOUT_OPTIONS} value={layout} onChange={setLayout} /></div>
+        <div className="histogram-controls"><span>Y axis</span><ToggleGroup label="Y axis" options={Y_AXIS_OPTIONS} value={yMode} onChange={setYMode} /></div>
       </div>
       {!groups.length ? <p className="muted-status">Select up to four groups in the student landscape above to compare their distributions.</p> : (
         <div className="comparison-results">

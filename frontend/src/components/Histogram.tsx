@@ -1,6 +1,8 @@
 import { bin, extent, max, mean, scaleLinear } from 'd3'
 import { useMemo, useState } from 'react'
 import type { DatasetRow } from '../api/dataset'
+import ToggleGroup from './ToggleGroup'
+import { binValue, formatTick, Y_AXIS_OPTIONS, yAxisLabel, type YAxisMode } from './yAxis'
 
 type Props = {
   attributes: string[]
@@ -10,6 +12,7 @@ type Props = {
 
 export default function Histogram({ attributes, rows, selection = [] }: Props) {
   const [selected, setSelected] = useState('')
+  const [yMode, setYMode] = useState<YAxisMode>('count')
   const attribute = attributes.includes(selected) ? selected : attributes[0]
   const chart = useMemo(() => {
     if (!attribute) return null
@@ -24,14 +27,14 @@ export default function Histogram({ attributes, rows, selection = [] }: Props) {
     const padding = minimum === maximum ? Math.abs(minimum) * 0.05 || 0.5 : 0
     const x = scaleLinear().domain([minimum - padding, maximum + padding]).nice().range([70, 890])
     const bins = bin().domain(x.domain() as [number, number]).thresholds(x.ticks(12))(values)
-    const y = scaleLinear().domain([0, max(bins, (item) => item.length) ?? 1]).nice().range([260, 20])
-    const selectedValues = selection.map((index) => rows[index]?.[attribute]).filter(
+        const selectedValues = selection.map((index) => rows[index]?.[attribute]).filter(
       (value): value is number => typeof value === 'number' && Number.isFinite(value),
     )
     const selectedBins = bin().domain(x.domain() as [number, number]).thresholds(x.ticks(12))(selectedValues)
+    const y = scaleLinear().domain([0, max(bins, (item) => binValue(item, values.length, yMode)) || 1]).nice().range([260, 20])
     const selectedAverage = selectedValues.length ? mean(selectedValues)! : null
     return { values, average, standardDeviation, x, y, bins, selectedBins, selectedValues, selectedAverage }
-  }, [attribute, rows, selection])
+  }, [attribute, rows, selection, yMode])
 
   if (!attributes.length) return <p className="muted-status">No numerical attributes are available.</p>
 
@@ -43,6 +46,10 @@ export default function Histogram({ attributes, rows, selection = [] }: Props) {
           <select id="histogram-attribute" value={attribute} onChange={(event) => setSelected(event.target.value)}>
             {attributes.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
+        </div>
+        <div className="histogram-controls">
+          <span>Y axis</span>
+          <ToggleGroup label="Y axis" options={Y_AXIS_OPTIONS} value={yMode} onChange={setYMode} />
         </div>
         {chart && (
           <div className="histogram-metrics">
@@ -57,21 +64,21 @@ export default function Histogram({ attributes, rows, selection = [] }: Props) {
       </div>
       {chart ? (
         <svg className={`histogram-chart ${selection.length ? 'has-selection' : ''}`} viewBox="0 0 920 320" role="img" aria-label={`Histogram of ${attribute}, ${chart.values.length.toLocaleString()} valid observations`}>
-          {chart.y.ticks(5).filter(Number.isInteger).map((tick) => (
+          {chart.y.ticks(5).filter((tick) => yMode === 'density' || Number.isInteger(tick)).map((tick) => (
             <g key={tick} className="chart-grid">
               <line x1="70" x2="890" y1={chart.y(tick)} y2={chart.y(tick)} />
-              <text x="58" y={chart.y(tick) + 4} textAnchor="end">{tick.toLocaleString()}</text>
+              <text x="58" y={chart.y(tick) + 4} textAnchor="end">{formatTick(tick, yMode)}</text>
             </g>
           ))}
           {chart.bins.map((item, index) => (
-            <rect className="histogram-bar" key={index} x={chart.x(item.x0!)} y={chart.y(item.length)}
-              width={Math.max(0, chart.x(item.x1!) - chart.x(item.x0!) - 1)} height={260 - chart.y(item.length)}>
+            <rect className="histogram-bar" key={index} x={chart.x(item.x0!)} y={chart.y(binValue(item, chart.values.length, yMode))}
+              width={Math.max(0, chart.x(item.x1!) - chart.x(item.x0!) - 1)} height={260 - chart.y(binValue(item, chart.values.length, yMode))}>
               <title>{`${item.x0} to ${item.x1}: ${item.length} students`}</title>
             </rect>
           ))}
           {selection.length > 0 && chart.selectedBins.map((item, index) => (
-            <rect className="histogram-bar selected" key={`selected-${index}`} x={chart.x(item.x0!)} y={chart.y(item.length)}
-              width={Math.max(0, chart.x(item.x1!) - chart.x(item.x0!) - 1)} height={260 - chart.y(item.length)}>
+            <rect className="histogram-bar selected" key={`selected-${index}`} x={chart.x(item.x0!)} y={chart.y(binValue(item, chart.selectedValues.length, yMode))}
+              width={Math.max(0, chart.x(item.x1!) - chart.x(item.x0!) - 1)} height={260 - chart.y(binValue(item, chart.selectedValues.length, yMode))}>
               <title>{`${item.x0} to ${item.x1}: ${item.length} selected students`}</title>
             </rect>
           ))}
@@ -81,7 +88,7 @@ export default function Histogram({ attributes, rows, selection = [] }: Props) {
             <text className="histogram-tick" key={tick} x={chart.x(tick)} y="280" textAnchor="middle">{tick.toLocaleString()}</text>
           ))}
           <text className="axis-label" x="480" y="310" textAnchor="middle">{attribute}</text>
-          <text className="axis-label" transform="translate(15 140) rotate(-90)" textAnchor="middle">Students</text>
+          <text className="axis-label" transform="translate(15 140) rotate(-90)" textAnchor="middle">{yAxisLabel(yMode)}</text>
         </svg>
       ) : <p className="muted-status">No valid numerical values are available for this attribute.</p>}
     </div>

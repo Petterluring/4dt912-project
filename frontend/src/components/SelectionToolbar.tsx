@@ -1,3 +1,5 @@
+import ToggleGroup from './ToggleGroup'
+
 export type SelectionTool = 'rectangle' | 'lasso'
 
 const TOOLS: { value: SelectionTool; label: string }[] = [
@@ -18,13 +20,8 @@ export default function SelectionToolbar({ tool, onToolChange, message, clearLab
   return (
     <div className="selection-toolbar">
       <div className="selection-tool">
-        <span id="selection-tool-label">Selection tool</span>
-        <div className="tool-toggle" role="radiogroup" aria-labelledby="selection-tool-label">
-          {TOOLS.map(({ value, label }) => (
-            <button key={value} type="button" role="radio" aria-checked={tool === value}
-              className={tool === value ? 'active' : ''} onClick={() => onToolChange(value)}>{label}</button>
-          ))}
-        </div>
+        <span>Selection tool</span>
+        <ToggleGroup label="Selection tool" options={TOOLS} value={tool} onChange={onToolChange} />
       </div>
       <span className="selection-message" aria-live="polite">{message}</span>
       <button className="clear-selection" onClick={onClear} disabled={!canClear}>{clearLabel}</button>
