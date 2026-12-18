@@ -232,7 +232,7 @@ function App() {
           </button>
         </div>
 
-        <div className="layout">
+        <div className={`layout ${points ? 'split' : ''}`}>
           {configOpen && <div className="config-overlay" id="attribute-configuration">
           <AttributeConfiguration
             attributes={attributes}
@@ -272,7 +272,6 @@ function App() {
             {hasChanges && <div className="chart-notice">Your attribute selection has changed. Run the projection to update the chart.</div>}
             <div className="viz-footer"><span><span className="legend-dot" /> Student</span><span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
           </section>
-        </div>
         {points && <section className="panel histogram" aria-labelledby="histogram-title">
           <div className="viz-header">
             <div><div className="section-kicker">DATA DISTRIBUTION</div><h2 id="histogram-title">Attribute distribution</h2><p>{histogramMode === 'global' ? 'Explore numerical attributes across the full dataset.' : 'Compare numerical attributes across selected groups.'}</p></div>
@@ -286,6 +285,7 @@ function App() {
             <p className="muted-status" role="status">Loading dataset...</p>
           ) : histogramMode === 'global' ? <Histogram attributes={attributes.numerical} rows={rows} selection={globalSelection} /> : <ComparisonHistogram attributes={attributes.numerical} rows={rows} groups={comparisonGroups} />}
         </section>}
+        </div>
         <footer className="page-footer"><span>STUDENTSCOPE <span> / </span> DATA EXPLORER</span><span>Explore the story behind the data.</span></footer>
       </main>
     </div>
