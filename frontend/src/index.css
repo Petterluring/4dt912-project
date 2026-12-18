@@ -193,3 +193,8 @@ h1 { font-size: clamp(26px, 2.5vw, 36px); letter-spacing: -.045em; line-height: 
   .plot-area, .scatterplot { min-height: 260px; }
   .page-footer > span:last-child { display: none; }
 }
+.group-row { cursor: pointer; transition: opacity 150ms ease; }
+.group-row:hover { background: #f4f8f8; }
+.group-row.hidden { opacity: .35; }
+.group-row:focus-visible { outline: 3px solid var(--selected); outline-offset: -2px; }
+.visible-count { margin: 0 10px 0 8px; color: var(--text-secondary); font-size: 11px; font-weight: 500; }

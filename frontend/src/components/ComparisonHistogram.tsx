@@ -21,6 +21,12 @@ const LAYOUT_OPTIONS: { value: Layout; label: string }[] = [
 export default function ComparisonHistogram({ attributes, rows, groups }: Props) {
   const [selected, setSelected] = useState('')
   const [yMode, setYMode] = useState<YAxisMode>('count')
+  const [hidden, setHidden] = useState<Set<number>>(new Set())
+  const [previousCount, setPreviousCount] = useState(groups.length)
+  if (groups.length !== previousCount) {
+    setPreviousCount(groups.length)
+    if (groups.length < previousCount) setHidden(new Set())
+  }
   const [layout, setLayout] = useState<Layout>('overlay')
   const attribute = attributes.includes(selected) ? selected : attributes[0]
   const chart = useMemo(() => {
@@ -32,7 +38,7 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
       const deviation = average === undefined ? undefined : Math.sqrt(mean(values, (value) => (value - average) ** 2)!)
       return { ...group, index, values, average, deviation }
     })
-    const values = series.flatMap((group) => group.values)
+    const values = series.filter((group) => !hidden.has(group.index)).flatMap((group) => group.values)
     if (!values.length) return { series, plot: null }
     const [minimum, maximum] = extent(values)
     if (minimum === undefined || maximum === undefined) return { series, plot: null }
@@ -40,12 +46,20 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
     const x = scaleLinear().domain([minimum - padding, maximum + padding]).nice().range([70, 890])
     const domain: [number, number] = [x.domain()[0], x.domain()[1]]
     const makeBins = bin().domain(domain).thresholds(x.ticks(12))
-    const plottedSeries = series.map((group) => ({ ...group, bins: makeBins(group.values) }))
+    const plottedSeries = series.filter((group) => !hidden.has(group.index)).map((group) => ({ ...group, bins: makeBins(group.values) }))
     const y = scaleLinear().domain([0, max(plottedSeries, (group) => max(group.bins, (item) => binValue(item, group.values.length, yMode)) ?? 0) || 1]).nice().range([260, 20])
     return { series, plot: { x, y, series: plottedSeries } }
-  }, [attribute, groups, rows, yMode])
+  }, [attribute, groups, rows, yMode, hidden])
 
   if (!attributes.length) return <p className="muted-status">No numerical attributes are available.</p>
+
+  function toggleGroup(index: number) {
+    setHidden((current) => {
+      const next = new Set(current)
+      if (!next.delete(index)) next.add(index)
+      return next
+    })
+  }
 
   const format = (value: number | undefined) => value === undefined ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
   const plot = chart.plot
@@ -91,14 +105,16 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
           <div className={`comparison-plots ${layout === 'juxtaposed' ? 'juxtaposed' : ''}`}>
             {plot ? layout === 'overlay' ? renderPlot(plot.series, 'Overlaid groups') : plot.series.map((group) => (
               <div key={group.index} className="comparison-panel"><h3 style={{ color: group.color }}>Group {group.index + 1}</h3>{renderPlot([group], `Group ${group.index + 1}`)}</div>
-            )) : <p className="muted-status">No valid numerical values are available for the selected groups.</p>}
+            )) : <p className="muted-status">{hidden.size === groups.length ? 'All groups are hidden. Click a row in the statistics table to show it again.' : 'No valid numerical values are available for the selected groups.'}</p>}
           </div>
           <div className="statistics-wrap">
             <table className="statistics-table">
-              <caption>Group statistics</caption>
+              <caption>Group statistics <span className="visible-count">{groups.length - hidden.size} of {groups.length} groups visible</span>{hidden.size > 0 && <button className="text-button" onClick={() => setHidden(new Set())}>Show all</button>}</caption>
               <thead><tr><th scope="col">Group</th><th scope="col">Mean</th><th scope="col">Population SD</th><th scope="col">Valid / selected</th></tr></thead>
               <tbody>{chart.series.map((group) => (
-                <tr key={group.index} style={{ color: group.color }}><th scope="row"><span className="group-swatch" style={{ backgroundColor: group.color }} />Group {group.index + 1}</th><td>{format(group.average)}</td><td>{format(group.deviation)}</td><td>{group.values.length.toLocaleString()} / {group.indices.length.toLocaleString()}</td></tr>
+                <tr key={group.index} className={`group-row ${hidden.has(group.index) ? 'hidden' : ''}`} style={{ color: group.color }} tabIndex={0} aria-pressed={!hidden.has(group.index)}
+                  title={hidden.has(group.index) ? 'Click to show this group' : 'Click to hide this group'}
+                  onClick={() => toggleGroup(group.index)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleGroup(group.index) } }}><th scope="row"><span className="group-swatch" style={{ backgroundColor: group.color }} />Group {group.index + 1}</th><td>{format(group.average)}</td><td>{format(group.deviation)}</td><td>{group.values.length.toLocaleString()} / {group.indices.length.toLocaleString()}</td></tr>
               ))}</tbody>
             </table>
           </div>
