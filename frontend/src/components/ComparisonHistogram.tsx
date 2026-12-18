@@ -22,10 +22,11 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
   const [selected, setSelected] = useState('')
   const [yMode, setYMode] = useState<YAxisMode>('count')
   const [hidden, setHidden] = useState<Set<number>>(new Set())
+  const [expanded, setExpanded] = useState<number | null>(null)
   const [previousCount, setPreviousCount] = useState(groups.length)
   if (groups.length !== previousCount) {
     setPreviousCount(groups.length)
-    if (groups.length < previousCount) setHidden(new Set())
+    if (groups.length < previousCount) { setHidden(new Set()); setExpanded(null) }
   }
   const [layout, setLayout] = useState<Layout>('overlay')
   const attribute = attributes.includes(selected) ? selected : attributes[0]
@@ -103,9 +104,17 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
       {!groups.length ? <p className="muted-status">Select up to four groups in the student landscape above to compare their distributions.</p> : (
         <div className="comparison-results">
           <div className={`comparison-plots ${layout === 'juxtaposed' ? 'juxtaposed' : ''}`}>
-            {plot ? layout === 'overlay' ? renderPlot(plot.series, 'Overlaid groups') : plot.series.map((group) => (
-              <div key={group.index} className="comparison-panel"><h3 style={{ color: group.color }}>Group {group.index + 1}</h3>{renderPlot([group], `Group ${group.index + 1}`)}</div>
-            )) : <p className="muted-status">{hidden.size === groups.length ? 'All groups are hidden. Click a row in the statistics table to show it again.' : 'No valid numerical values are available for the selected groups.'}</p>}
+            {plot ? layout === 'overlay' ? renderPlot(plot.series, 'Overlaid groups') : plot.series.map((group) => {
+              const isExpanded = expanded === group.index
+              const toggle = () => setExpanded(isExpanded ? null : group.index)
+              return (
+                <div key={group.index} className={`comparison-panel zoomable ${isExpanded ? 'expanded' : ''}`} role="button" tabIndex={0} aria-expanded={isExpanded}
+                  title={isExpanded ? 'Click to shrink' : 'Click to enlarge'} onClick={toggle}
+                  onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle() } }}>
+                  <h3 style={{ color: group.color }}>Group {group.index + 1}</h3>{renderPlot([group], `Group ${group.index + 1}`)}
+                </div>
+              )
+            }) : <p className="muted-status">{hidden.size === groups.length ? 'All groups are hidden. Click a row in the statistics table to show it again.' : 'No valid numerical values are available for the selected groups.'}</p>}
           </div>
           <div className="statistics-wrap">
             <table className="statistics-table">
