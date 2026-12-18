@@ -1,16 +1,11 @@
 import { polygonContains } from 'd3'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { fetchAttributes, fetchEmbedding, fetchRows, type AttributeGroup, type AttributeTypes, type DatasetRow, type Point } from './api/dataset'
+import { fetchAttributes, fetchEmbedding, fetchRows, type AttributeTypes, type DatasetRow, type Point } from './api/dataset'
+import AttributeConfiguration from './components/AttributeConfiguration'
+import { ATTRIBUTE_GROUPS } from './components/attributeGroups'
 import Histogram from './components/Histogram'
 import ComparisonHistogram from './components/ComparisonHistogram'
 import { GROUP_COLORS, type ComparisonGroup } from './components/comparison'
-
-const groups: { key: AttributeGroup; label: string }[] = [
-  { key: 'numerical', label: 'Numerical' },
-  { key: 'binary', label: 'Binary' },
-  { key: 'nominal', label: 'Nominal' },
-  { key: 'ordinal', label: 'Ordinal' },
-]
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
@@ -129,7 +124,6 @@ function App() {
   const [selected, setSelected] = useState<string[]>([])
   const [applied, setApplied] = useState<string[]>([])
   const [points, setPoints] = useState<Point[] | null>(null)
-  const [search, setSearch] = useState('')
   const [loadingAttributes, setLoadingAttributes] = useState(true)
   const [loadingEmbedding, setLoadingEmbedding] = useState(false)
   const [attributeError, setAttributeError] = useState('')
@@ -161,7 +155,7 @@ function App() {
       try {
         const result = await fetchAttributes(controller.signal)
         if (controller.signal.aborted) return
-        const initial = groups.flatMap(({ key }) => result[key])
+        const initial = ATTRIBUTE_GROUPS.flatMap(({ key }) => result[key])
         setAttributes(result)
         setSelected(initial)
         setLoadingAttributes(false)
@@ -179,7 +173,7 @@ function App() {
     return () => controller.abort()
   }, [retry])
 
-  const allAttributes = attributes ? groups.flatMap(({ key }) => attributes[key]) : []
+  const allAttributes = attributes ? ATTRIBUTE_GROUPS.flatMap(({ key }) => attributes[key]) : []
   const hasChanges = points !== null && (selected.length !== applied.length || selected.some((name) => !applied.includes(name)))
 
   async function runEmbedding() {
@@ -199,19 +193,6 @@ function App() {
     }
   }
 
-  function toggleAttribute(name: string) {
-    setSelected((current) => current.includes(name) ? current.filter((item) => item !== name) : [...current, name])
-  }
-
-  function toggleGroup(names: string[]) {
-    setSelected((current) => {
-      if (names.every((name) => current.includes(name))) {
-        return current.filter((name) => !names.includes(name))
-      }
-      return [...current, ...names.filter((name) => !current.includes(name))]
-    })
-  }
-
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -226,39 +207,24 @@ function App() {
         </div>
 
         <div className="layout">
-          <aside className="panel sidebar">
-            <div className="sidebar-heading"><div><div className="section-kicker">CONFIGURATION</div><h2>Attributes</h2></div><span className="settings-icon" aria-hidden="true">☷</span></div>
-            <p className="sidebar-description">Choose which attributes shape the projection.</p>
-            {attributeError ? (
-              <div className="error-box" role="alert">{attributeError}<button className="text-button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
-            ) : loadingAttributes ? <p className="muted-status">Loading attributes...</p> : (
-              <>
-                <div className="selection-summary"><span><strong>{selected.length}</strong> included</span><span className="summary-divider" /><span><strong>{allAttributes.length - selected.length}</strong> excluded</span></div>
-                <div className="search-wrap"><span aria-hidden="true">⌕</span><input aria-label="Search attributes" type="search" placeholder="Search attributes..." value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-                <div className="list-toolbar"><span>ATTRIBUTES <span className="total-count">{allAttributes.length}</span></span><div><button className="text-button" onClick={() => setSelected(allAttributes)}>Select all</button><span className="toolbar-divider">/</span><button className="text-button" onClick={() => setSelected([])}>Clear</button></div></div>
-                <div className="attribute-list">
-                  {groups.map(({ key, label }) => {
-                    const groupAttributes = attributes?.[key] ?? []
-                    const visible = groupAttributes.filter((name) => name.toLowerCase().includes(search.toLowerCase()))
-                    if (!visible.length) return null
-                    const allIncluded = groupAttributes.every((name) => selected.includes(name))
-                    const someIncluded = groupAttributes.some((name) => selected.includes(name))
-                    return <section className="attribute-group" key={key}>
-                      <div className="group-heading"><h3>{label} <span>{groupAttributes.length}</span></h3><label className="group-toggle"><span className={`attribute-state ${allIncluded ? 'included' : someIncluded ? 'mixed' : ''}`}>{allIncluded ? 'All included' : someIncluded ? 'Mixed' : 'All excluded'}</span><span className="switch"><input type="checkbox" checked={allIncluded} ref={(input) => { if (input) input.indeterminate = someIncluded && !allIncluded }} onChange={() => toggleGroup(groupAttributes)} aria-label={`Include all ${label.toLowerCase()} attributes`} /><span className="switch-track" /></span></label></div>
-                      {visible.map((name) => (
-                        <label className="attribute-row" key={name}><span className="attribute-name">{name}</span><span className={`attribute-state ${selected.includes(name) ? 'included' : ''}`}>{selected.includes(name) ? 'Included' : 'Excluded'}</span><span className="switch"><input type="checkbox" checked={selected.includes(name)} onChange={() => toggleAttribute(name)} aria-label={`Include ${name}`} /><span className="switch-track" /></span></label>
-                      ))}
-                    </section>
-                  })}
-                  {!allAttributes.some((name) => name.toLowerCase().includes(search.toLowerCase())) && <p className="muted-status">No matching attributes.</p>}
-                </div>
-                <div className="sidebar-footer">
-                  <button className="run-button" disabled={selected.length === 0 || loadingEmbedding} onClick={() => void runEmbedding()}><span aria-hidden="true">✦</span> {loadingEmbedding ? 'Running projection...' : 'Run projection'} <span className="button-arrow" aria-hidden="true">→</span></button>
-                  <p>{selected.length === 0 ? 'Select at least one attribute to run.' : 'Changes apply when you run a new projection.'}</p>
-                </div>
-              </>
-            )}
-          </aside>
+          <AttributeConfiguration
+            attributes={attributes}
+            selected={selected}
+            loadingAttributes={loadingAttributes}
+            attributeError={attributeError}
+            loadingProjection={loadingEmbedding}
+            onRetry={() => setRetry((value) => value + 1)}
+            onToggleAttribute={(name) => setSelected((current) => current.includes(name) ? current.filter((item) => item !== name) : [...current, name])}
+            onToggleGroup={(names) => setSelected((current) => {
+              if (names.every((name) => current.includes(name))) {
+                return current.filter((name) => !names.includes(name))
+              }
+              return [...current, ...names.filter((name) => !current.includes(name))]
+            })}
+            onSelectAll={() => setSelected(allAttributes)}
+            onClear={() => setSelected([])}
+            onRun={() => void runEmbedding()}
+          />
 
           <section className="panel visualization" aria-labelledby="visualization-title">
             <div className="viz-header"><div><div className="section-kicker">DIMENSIONALITY REDUCTION</div><h2 id="visualization-title">Student landscape <span className="method-tag">UMAP</span></h2><p>Each point represents a student in the dataset.</p></div><div className="viz-count"><span className="live-dot" /> {points ? `${points.length.toLocaleString()} students` : 'Awaiting projection'}</div></div>
