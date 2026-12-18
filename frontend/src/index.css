@@ -210,3 +210,9 @@ h1 { font-size: clamp(26px, 2.5vw, 36px); letter-spacing: -.045em; line-height: 
 .comparison-panel.zoomable:hover { background: #f4f8f8; }
 .comparison-panel.zoomable:focus-visible { outline: 3px solid var(--selected); outline-offset: 2px; }
 .comparison-panel.expanded { grid-column: 1 / -1; order: -1; cursor: zoom-out; }
+.tab-bar { gap: 10px; flex-wrap: wrap; }
+.color-radio { flex: 0 0 auto; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.color-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.color-legend > strong { color: var(--text-secondary); }
+.color-legend small { color: #a4b2b8; }
+.list-toolbar .text-button:disabled { opacity: .4; cursor: default; }

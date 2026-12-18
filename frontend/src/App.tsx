@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { fetchAttributes, fetchEmbedding, fetchRows, type AttributeTypes, type DatasetRow, type Point } from './api/dataset'
 import AttributeConfiguration from './components/AttributeConfiguration'
 import { ATTRIBUTE_GROUPS } from './components/attributeGroups'
+import ColorEncoding from './components/ColorEncoding'
+import { buildColorEncoding } from './components/categoryColors'
 import Histogram from './components/Histogram'
 import SelectionToolbar, { type SelectionTool } from './components/SelectionToolbar'
 import ComparisonHistogram from './components/ComparisonHistogram'
@@ -12,8 +14,9 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 }
 
-function Scatterplot({ points, selectionMode, selectionEnabled, groups, onSelect }: {
+function Scatterplot({ points, pointFills, selectionMode, selectionEnabled, groups, onSelect }: {
   points: Point[]
+  pointFills: string[] | null
   selectionMode: SelectionTool
   selectionEnabled: boolean
   groups: ComparisonGroup[]
@@ -106,7 +109,7 @@ function Scatterplot({ points, selectionMode, selectionEnabled, groups, onSelect
       <line className="chart-axis" x1="70" x2="70" y1="50" y2="460" />
       <g className="chart-points" aria-hidden="true">
         {points.map(([x, y], index) => (
-          <circle key={index} cx={chart.x(x)} cy={chart.y(y)} r="3" style={pointColors.has(index) ? { fill: pointColors.get(index), fillOpacity: 1 } : undefined}>
+          <circle key={index} cx={chart.x(x)} cy={chart.y(y)} r="3" style={pointColors.has(index) ? { fill: pointColors.get(index), fillOpacity: 1 } : pointFills ? { fill: pointFills[index], fillOpacity: .85 } : undefined}>
             <title>{`Student ${index + 1}: ${x.toFixed(2)}, ${y.toFixed(2)}`}</title>
           </circle>
         ))}
@@ -136,15 +139,16 @@ function App() {
   const [histogramMode, setHistogramMode] = useState<'global' | 'compare'>('global')
   const [selectionMode, setSelectionMode] = useState<SelectionTool>('rectangle')
   const [globalSelection, setGlobalSelection] = useState<number[]>([])
-  const [configOpen, setConfigOpen] = useState(true)
+  const [openPanel, setOpenPanel] = useState<'attributes' | 'color' | null>('attributes')
+  const [colorAttribute, setColorAttribute] = useState<string | null>(null)
   const [comparisonGroups, setComparisonGroups] = useState<ComparisonGroup[]>([])
 
   useEffect(() => {
-    if (!configOpen) return
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setConfigOpen(false) }
+    if (!openPanel) return
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpenPanel(null) }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
-  }, [configOpen])
+  }, [openPanel])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -188,6 +192,7 @@ function App() {
 
   const rowsMatch = !!rows && !!points && rows.length === points.length
   const selectionEnabled = rowsMatch && !loadingEmbedding && (histogramMode === 'global' || comparisonGroups.length < 4)
+  const colorEncoding = useMemo(() => rows && colorAttribute ? buildColorEncoding(rows, colorAttribute) : null, [rows, colorAttribute])
   const globalGroups: ComparisonGroup[] = globalSelection.length ? [{ indices: globalSelection, color: GROUP_COLORS[0] }] : []
 
   function handleSelect(indices: number[]) {
@@ -227,13 +232,19 @@ function App() {
         </div>
 
         <div className="tab-bar">
-          <button className={`config-tab ${configOpen ? 'active' : ''}`} aria-expanded={configOpen} aria-controls="attribute-configuration" onClick={() => setConfigOpen((open) => !open)}>
+          <button className={`config-tab ${openPanel === 'attributes' ? 'active' : ''}`} aria-expanded={openPanel === 'attributes'} aria-controls="attribute-configuration" onClick={() => setOpenPanel((open) => open === 'attributes' ? null : 'attributes')}>
             <span aria-hidden="true">☷</span> Attribute configuration
+          </button>
+          <button className={`config-tab ${openPanel === 'color' ? 'active' : ''}`} aria-expanded={openPanel === 'color'} aria-controls="color-encoding" onClick={() => setOpenPanel((open) => open === 'color' ? null : 'color')}>
+            <span aria-hidden="true">◐</span> Color encoding
           </button>
         </div>
 
         <div className={`layout ${points ? 'split' : ''}`}>
-          {configOpen && <div className="config-overlay" id="attribute-configuration">
+          {openPanel === 'color' && <div className="config-overlay" id="color-encoding">
+            <ColorEncoding attributes={attributes} selected={colorAttribute} loading={loadingAttributes} error={attributeError} onChange={setColorAttribute} />
+          </div>}
+          {openPanel === 'attributes' && <div className="config-overlay" id="attribute-configuration">
           <AttributeConfiguration
             attributes={attributes}
             selected={selected}
@@ -250,7 +261,7 @@ function App() {
             })}
             onSelectAll={() => setSelected(allAttributes)}
             onClear={() => setSelected([])}
-            onRun={() => { setConfigOpen(false); void runEmbedding() }}
+            onRun={() => { setOpenPanel(null); void runEmbedding() }}
           />
           </div>}
 
@@ -264,13 +275,13 @@ function App() {
                   message={globalSelection.length ? `${globalSelection.length.toLocaleString()} students selected.` : 'Drag on the plot to select a group of students.'}
                   clearLabel="Clear selection" canClear={globalSelection.length > 0} onClear={() => setGlobalSelection([])} />)}
             <div className="plot-area" aria-busy={loadingEmbedding}>
-              {points ? <Scatterplot points={points} selectionMode={selectionMode} selectionEnabled={selectionEnabled} groups={histogramMode === 'compare' ? comparisonGroups : globalGroups} onSelect={handleSelect} /> : !loadingEmbedding && <div className="plot-empty"><span className="empty-icon">✧</span><strong>Your projection will appear here</strong><span>Select attributes and run the projection to explore the data.</span></div>}
+              {points ? <Scatterplot points={points} pointFills={colorEncoding && rowsMatch ? colorEncoding.colors : null} selectionMode={selectionMode} selectionEnabled={selectionEnabled} groups={histogramMode === 'compare' ? comparisonGroups : globalGroups} onSelect={handleSelect} /> : !loadingEmbedding && <div className="plot-empty"><span className="empty-icon">✧</span><strong>Your projection will appear here</strong><span>Select attributes and run the projection to explore the data.</span></div>}
               {loadingEmbedding && <div className="plot-overlay" role="status"><span className="spinner" aria-hidden="true" /><strong>{points ? 'Updating projection' : 'Creating your projection'}</strong><span>This may take a moment.</span></div>}
             </div>
             {embeddingError && <div className="chart-error" role="alert">{embeddingError}</div>}
             {points && rows && rows.length !== points.length && <div className="chart-error" role="alert">Cannot select groups: the projection and dataset have different numbers of rows. Run the projection again.</div>}
             {hasChanges && <div className="chart-notice">Your attribute selection has changed. Run the projection to update the chart.</div>}
-            <div className="viz-footer"><span><span className="legend-dot" /> Student</span><span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
+            <div className="viz-footer">{colorEncoding && rowsMatch ? <span className="color-legend" aria-label={`Color legend for ${colorAttribute}`}><strong>{colorAttribute}</strong>{colorEncoding.categories.map((category) => <span key={category.value}><span className="legend-dot" style={{ background: category.color }} />{category.value} <small>({category.count.toLocaleString()})</small></span>)}</span> : <span><span className="legend-dot" /> Student</span>}<span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
           </section>
         {points && <section className="panel histogram" aria-labelledby="histogram-title">
           <div className="viz-header">
