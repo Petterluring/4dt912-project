@@ -9,7 +9,18 @@ type Props = {
   attributes: string[]
   rows: DatasetRow[]
   groups: ComparisonGroup[]
+  colorGroups?: ComparisonGroup[]
+  colorAttribute?: string | null
 }
+
+type Source = 'selection' | 'color'
+
+const SOURCE_OPTIONS: { value: Source; label: string }[] = [
+  { value: 'selection', label: 'Selected groups' },
+  { value: 'color', label: 'Color encoding' },
+]
+
+const groupName = (group: { label?: string; index: number }) => group.label ?? `Group ${group.index + 1}`
 
 type Layout = 'overlay' | 'juxtaposed'
 
@@ -18,15 +29,21 @@ const LAYOUT_OPTIONS: { value: Layout; label: string }[] = [
   { value: 'juxtaposed', label: 'Juxtaposed' },
 ]
 
-export default function ComparisonHistogram({ attributes, rows, groups }: Props) {
+export default function ComparisonHistogram({ attributes, rows, groups: selectionGroups, colorGroups, colorAttribute }: Props) {
+  const [chosenSource, setChosenSource] = useState<Source>('selection')
+  const source: Source = colorGroups ? chosenSource : 'selection'
+  const groups = source === 'color' && colorGroups ? colorGroups : selectionGroups
   const [selected, setSelected] = useState('')
   const [yMode, setYMode] = useState<YAxisMode>('count')
   const [hidden, setHidden] = useState<Set<number>>(new Set())
   const [expanded, setExpanded] = useState<number | null>(null)
   const [previousCount, setPreviousCount] = useState(groups.length)
-  if (groups.length !== previousCount) {
+  const resetKey = `${source}|${source === 'color' ? colorAttribute : ''}`
+  const [previousKey, setPreviousKey] = useState(resetKey)
+  if (groups.length !== previousCount || resetKey !== previousKey) {
     setPreviousCount(groups.length)
-    if (groups.length < previousCount) { setHidden(new Set()); setExpanded(null) }
+    setPreviousKey(resetKey)
+    if (groups.length < previousCount || resetKey !== previousKey) { setHidden(new Set()); setExpanded(null) }
   }
   const [layout, setLayout] = useState<Layout>('overlay')
   const attribute = attributes.includes(selected) ? selected : attributes[0]
@@ -78,7 +95,7 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
           <rect key={`${group.index}-${index}`} x={plot.x(item.x0!)} y={plot.y(binValue(item, group.values.length, yMode))}
             width={Math.max(0, plot.x(item.x1!) - plot.x(item.x0!) - 1)} height={260 - plot.y(binValue(item, group.values.length, yMode))}
             fill={group.color} fillOpacity={layout === 'overlay' ? 0.42 : 0.75} stroke={group.color} strokeWidth="1">
-            <title>{`Group ${group.index + 1}, ${item.x0} to ${item.x1}: ${item.length} students`}</title>
+            <title>{`${groupName(group)}, ${item.x0} to ${item.x1}: ${item.length} students`}</title>
           </rect>
         )))}
         <line className="chart-axis" x1="70" x2="890" y1="260" y2="260" />
@@ -99,6 +116,7 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
           </select>
         </label>
         <div className="histogram-controls"><span>Display</span><ToggleGroup label="Display" options={LAYOUT_OPTIONS} value={layout} onChange={setLayout} /></div>
+        {colorGroups && <div className="histogram-controls"><span>Groups</span><ToggleGroup label="Groups" options={SOURCE_OPTIONS} value={source} onChange={setChosenSource} /></div>}
         <div className="histogram-controls"><span>Y axis</span><ToggleGroup label="Y axis" options={Y_AXIS_OPTIONS} value={yMode} onChange={setYMode} /></div>
       </div>
       {!groups.length ? <p className="muted-status">Select up to four groups in the student landscape above to compare their distributions.</p> : (
@@ -111,7 +129,7 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
                 <div key={group.index} className={`comparison-panel zoomable ${isExpanded ? 'expanded' : ''}`} role="button" tabIndex={0} aria-expanded={isExpanded}
                   title={isExpanded ? 'Click to shrink' : 'Click to enlarge'} onClick={toggle}
                   onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle() } }}>
-                  <h3 style={{ color: group.color }}>Group {group.index + 1}</h3>{renderPlot([group], `Group ${group.index + 1}`)}
+                  <h3 style={{ color: group.color }}>{groupName(group)}</h3>{renderPlot([group], groupName(group))}
                 </div>
               )
             }) : <p className="muted-status">{hidden.size === groups.length ? 'All groups are hidden. Click a row in the statistics table to show it again.' : 'No valid numerical values are available for the selected groups.'}</p>}
@@ -123,7 +141,7 @@ export default function ComparisonHistogram({ attributes, rows, groups }: Props)
               <tbody>{chart.series.map((group) => (
                 <tr key={group.index} className={`group-row ${hidden.has(group.index) ? 'hidden' : ''}`} style={{ color: group.color }} tabIndex={0} aria-pressed={!hidden.has(group.index)}
                   title={hidden.has(group.index) ? 'Click to show this group' : 'Click to hide this group'}
-                  onClick={() => toggleGroup(group.index)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleGroup(group.index) } }}><th scope="row"><span className="group-swatch" style={{ backgroundColor: group.color }} />Group {group.index + 1}</th><td>{format(group.average)}</td><td>{format(group.deviation)}</td><td>{group.values.length.toLocaleString()} / {group.indices.length.toLocaleString()}</td></tr>
+                  onClick={() => toggleGroup(group.index)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleGroup(group.index) } }}><th scope="row"><span className="group-swatch" style={{ backgroundColor: group.color }} />{groupName(group)}</th><td>{format(group.average)}</td><td>{format(group.deviation)}</td><td>{group.values.length.toLocaleString()} / {group.indices.length.toLocaleString()}</td></tr>
               ))}</tbody>
             </table>
           </div>

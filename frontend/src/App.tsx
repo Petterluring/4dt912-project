@@ -294,7 +294,7 @@ function App() {
             <p className="muted-status">Attribute metadata could not be loaded. Retry using the attributes panel.</p>
           ) : !rows || !attributes ? (
             <p className="muted-status" role="status">Loading dataset...</p>
-          ) : histogramMode === 'global' ? <Histogram attributes={attributes.numerical} rows={rows} selection={globalSelection} /> : <ComparisonHistogram attributes={attributes.numerical} rows={rows} groups={comparisonGroups} />}
+          ) : histogramMode === 'global' ? <Histogram attributes={attributes.numerical} rows={rows} selection={globalSelection} /> : <ComparisonHistogram attributes={attributes.numerical} rows={rows} groups={comparisonGroups} colorGroups={colorEncoding && rowsMatch ? colorEncoding.groups : undefined} colorAttribute={colorAttribute} />}
         </section>}
         </div>
         <footer className="page-footer"><span>STUDENTSCOPE <span> / </span> DATA EXPLORER</span><span>Explore the story behind the data.</span></footer>

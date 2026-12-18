@@ -1,8 +1,9 @@
 import { interpolateRainbow, quantize, schemeTableau10 } from 'd3'
 import type { DatasetRow } from '../api/dataset'
+import type { ComparisonGroup } from './comparison'
 
 export type ColorCategory = { value: string; color: string; count: number }
-export type ColorEncodingResult = { categories: ColorCategory[]; colors: string[] }
+export type ColorEncodingResult = { categories: ColorCategory[]; colors: string[]; groups: ComparisonGroup[] }
 
 const MISSING = 'Missing'
 const MISSING_COLOR = '#9aa8ad'
@@ -21,5 +22,10 @@ export function buildColorEncoding(rows: DatasetRow[], attribute: string): Color
   return {
     categories: values.map((value) => ({ value, color: colorOf.get(value)!, count: counts.get(value)! })),
     colors: labels.map((label) => colorOf.get(label)!),
+    groups: values.map((value) => ({
+      label: value,
+      color: colorOf.get(value)!,
+      indices: labels.flatMap((label, index) => label === value ? [index] : []),
+    })),
   }
 }
