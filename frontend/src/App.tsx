@@ -4,6 +4,7 @@ import { fetchAttributes, fetchEmbedding, fetchRows, type AttributeTypes, type D
 import AttributeConfiguration from './components/AttributeConfiguration'
 import { ATTRIBUTE_GROUPS } from './components/attributeGroups'
 import Histogram from './components/Histogram'
+import SelectionToolbar, { type SelectionTool } from './components/SelectionToolbar'
 import ComparisonHistogram from './components/ComparisonHistogram'
 import { GROUP_COLORS, type ComparisonGroup } from './components/comparison'
 
@@ -13,7 +14,7 @@ function message(error: unknown) {
 
 function Scatterplot({ points, selectionMode, selectionEnabled, groups, onSelect }: {
   points: Point[]
-  selectionMode: 'rectangle' | 'lasso'
+  selectionMode: SelectionTool
   selectionEnabled: boolean
   groups: ComparisonGroup[]
   onSelect: (indices: number[]) => void
@@ -133,7 +134,8 @@ function App() {
   const [rowsError, setRowsError] = useState('')
   const [rowsRetry, setRowsRetry] = useState(0)
   const [histogramMode, setHistogramMode] = useState<'global' | 'compare'>('global')
-  const [selectionMode, setSelectionMode] = useState<'rectangle' | 'lasso'>('rectangle')
+  const [selectionMode, setSelectionMode] = useState<SelectionTool>('rectangle')
+  const [globalSelection, setGlobalSelection] = useState<number[]>([])
   const [comparisonGroups, setComparisonGroups] = useState<ComparisonGroup[]>([])
 
   useEffect(() => {
@@ -176,6 +178,15 @@ function App() {
   const allAttributes = attributes ? ATTRIBUTE_GROUPS.flatMap(({ key }) => attributes[key]) : []
   const hasChanges = points !== null && (selected.length !== applied.length || selected.some((name) => !applied.includes(name)))
 
+  const rowsMatch = !!rows && !!points && rows.length === points.length
+  const selectionEnabled = rowsMatch && !loadingEmbedding && (histogramMode === 'global' || comparisonGroups.length < 4)
+  const globalGroups: ComparisonGroup[] = globalSelection.length ? [{ indices: globalSelection, color: GROUP_COLORS[0] }] : []
+
+  function handleSelect(indices: number[]) {
+    if (histogramMode === 'global') setGlobalSelection(indices)
+    else setComparisonGroups((current) => current.length < 4 ? [...current, { indices, color: GROUP_COLORS[current.length] }] : current)
+  }
+
   async function runEmbedding() {
     if (selected.length === 0 || loadingEmbedding) return
     const requested = [...selected]
@@ -186,6 +197,7 @@ function App() {
       setPoints(embedding)
       setApplied(requested)
       setComparisonGroups([])
+      setGlobalSelection([])
     } catch (error) {
       setEmbeddingError(message(error))
     } finally {
@@ -228,19 +240,19 @@ function App() {
 
           <section className="panel visualization" aria-labelledby="visualization-title">
             <div className="viz-header"><div><div className="section-kicker">DIMENSIONALITY REDUCTION</div><h2 id="visualization-title">Student landscape <span className="method-tag">UMAP</span></h2><p>Each point represents a student in the dataset.</p></div><div className="viz-count"><span className="live-dot" /> {points ? `${points.length.toLocaleString()} students` : 'Awaiting projection'}</div></div>
-            {histogramMode === 'compare' && points && (
-              <div className="selection-toolbar">
-                <label>Selection tool <select value={selectionMode} onChange={(event) => setSelectionMode(event.target.value as 'rectangle' | 'lasso')}><option value="rectangle">Rectangle</option><option value="lasso">Lasso</option></select></label>
-                <span>{comparisonGroups.length === 4 ? 'Maximum of 4 groups selected.' : `Drag on the plot to select a group (${comparisonGroups.length}/4).`}</span>
-                <button className="clear-selection" onClick={() => setComparisonGroups([])} disabled={!comparisonGroups.length}>Clear selections</button>
-              </div>
-            )}
+            {points && (histogramMode === 'compare'
+              ? <SelectionToolbar tool={selectionMode} onToolChange={setSelectionMode}
+                  message={comparisonGroups.length === 4 ? 'Maximum of 4 groups selected.' : `Drag on the plot to select a group (${comparisonGroups.length}/4).`}
+                  clearLabel="Clear selections" canClear={comparisonGroups.length > 0} onClear={() => setComparisonGroups([])} />
+              : <SelectionToolbar tool={selectionMode} onToolChange={setSelectionMode}
+                  message={globalSelection.length ? `${globalSelection.length.toLocaleString()} students selected.` : 'Drag on the plot to select a group of students.'}
+                  clearLabel="Clear selection" canClear={globalSelection.length > 0} onClear={() => setGlobalSelection([])} />)}
             <div className="plot-area" aria-busy={loadingEmbedding}>
-              {points ? <Scatterplot points={points} selectionMode={selectionMode} selectionEnabled={histogramMode === 'compare' && !!rows && rows.length === points.length && comparisonGroups.length < 4 && !loadingEmbedding} groups={histogramMode === 'compare' ? comparisonGroups : []} onSelect={(indices) => setComparisonGroups((current) => current.length < 4 ? [...current, { indices, color: GROUP_COLORS[current.length] }] : current)} /> : !loadingEmbedding && <div className="plot-empty"><span className="empty-icon">✧</span><strong>Your projection will appear here</strong><span>Select attributes and run the projection to explore the data.</span></div>}
+              {points ? <Scatterplot points={points} selectionMode={selectionMode} selectionEnabled={selectionEnabled} groups={histogramMode === 'compare' ? comparisonGroups : globalGroups} onSelect={handleSelect} /> : !loadingEmbedding && <div className="plot-empty"><span className="empty-icon">✧</span><strong>Your projection will appear here</strong><span>Select attributes and run the projection to explore the data.</span></div>}
               {loadingEmbedding && <div className="plot-overlay" role="status"><span className="spinner" aria-hidden="true" /><strong>{points ? 'Updating projection' : 'Creating your projection'}</strong><span>This may take a moment.</span></div>}
             </div>
             {embeddingError && <div className="chart-error" role="alert">{embeddingError}</div>}
-            {histogramMode === 'compare' && points && rows && rows.length !== points.length && <div className="chart-error" role="alert">Cannot select groups: the projection and dataset have different numbers of rows. Run the projection again.</div>}
+            {points && rows && rows.length !== points.length && <div className="chart-error" role="alert">Cannot select groups: the projection and dataset have different numbers of rows. Run the projection again.</div>}
             {hasChanges && <div className="chart-notice">Your attribute selection has changed. Run the projection to update the chart.</div>}
             <div className="viz-footer"><span><span className="legend-dot" /> Student</span><span>{points ? `Projection based on ${applied.length} attributes` : 'Select attributes to get started'}</span></div>
           </section>
@@ -256,7 +268,7 @@ function App() {
             <p className="muted-status">Attribute metadata could not be loaded. Retry using the attributes panel.</p>
           ) : !rows || !attributes ? (
             <p className="muted-status" role="status">Loading dataset...</p>
-          ) : histogramMode === 'global' ? <Histogram attributes={attributes.numerical} rows={rows} /> : <ComparisonHistogram attributes={attributes.numerical} rows={rows} groups={comparisonGroups} />}
+          ) : histogramMode === 'global' ? <Histogram attributes={attributes.numerical} rows={rows} selection={globalSelection} /> : <ComparisonHistogram attributes={attributes.numerical} rows={rows} groups={comparisonGroups} />}
         </section>}
         <footer className="page-footer"><span>STUDENTSCOPE <span> / </span> DATA EXPLORER</span><span>Explore the story behind the data.</span></footer>
       </main>
