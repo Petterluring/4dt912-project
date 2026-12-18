@@ -136,7 +136,15 @@ function App() {
   const [histogramMode, setHistogramMode] = useState<'global' | 'compare'>('global')
   const [selectionMode, setSelectionMode] = useState<SelectionTool>('rectangle')
   const [globalSelection, setGlobalSelection] = useState<number[]>([])
+  const [configOpen, setConfigOpen] = useState(true)
   const [comparisonGroups, setComparisonGroups] = useState<ComparisonGroup[]>([])
+
+  useEffect(() => {
+    if (!configOpen) return
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setConfigOpen(false) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [configOpen])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -218,7 +226,14 @@ function App() {
           <div className="dataset-badge"><span className="dataset-icon" aria-hidden="true">▦</span><span><strong>Student dropout</strong><small>Dataset explorer</small></span></div>
         </div>
 
+        <div className="tab-bar">
+          <button className={`config-tab ${configOpen ? 'active' : ''}`} aria-expanded={configOpen} aria-controls="attribute-configuration" onClick={() => setConfigOpen((open) => !open)}>
+            <span aria-hidden="true">☷</span> Attribute configuration
+          </button>
+        </div>
+
         <div className="layout">
+          {configOpen && <div className="config-overlay" id="attribute-configuration">
           <AttributeConfiguration
             attributes={attributes}
             selected={selected}
@@ -235,8 +250,9 @@ function App() {
             })}
             onSelectAll={() => setSelected(allAttributes)}
             onClear={() => setSelected([])}
-            onRun={() => void runEmbedding()}
+            onRun={() => { setConfigOpen(false); void runEmbedding() }}
           />
+          </div>}
 
           <section className="panel visualization" aria-labelledby="visualization-title">
             <div className="viz-header"><div><div className="section-kicker">DIMENSIONALITY REDUCTION</div><h2 id="visualization-title">Student landscape <span className="method-tag">UMAP</span></h2><p>Each point represents a student in the dataset.</p></div><div className="viz-count"><span className="live-dot" /> {points ? `${points.length.toLocaleString()} students` : 'Awaiting projection'}</div></div>
